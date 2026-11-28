@@ -8398,7 +8398,11 @@ IgnoreMorality:;
                                     // ww: this was AType, which was a mistake, I believe -- "flame
                                     // hobgoblins" would take full damage (+1, actually, from the -1 armour) 
                                     // from fire bolts, etc. 
-                                    if (e.EVictim->ResistLevel(e.DType) == -1)
+                                    /* upstream: negative energy must reach the AD_NECR heal branch
+                                       below for undead; the -1 immunity return must not come first
+                                       (logic order, same on Win32). Observed, inc-qpiyc, not sent. */
+                                    if (e.EVictim->ResistLevel(e.DType) == -1 &&
+                                        !(e.DType == AD_NECR && e.EVictim->isMType(MA_UNDEAD)))
                                     {
                                         e.Immune = true;
                                         if (!e.Terse) {

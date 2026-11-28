@@ -404,6 +404,11 @@ void Game::Play() {
 
     DetonateProbe(pp);
 
+    /* inc-qpiyc: off unless INCURSION_NECR_HEAL_PROBE is set; see
+       src/NecrHealProbe.cpp and tools/check_necr_heals_undead.sh. */
+    extern void NecrHealProbe(Player *pl);
+    NecrHealProbe(pp);
+
     /* inc-s1m5: opt-in reproduction only; see tools/check_belt_potion_stack.sh. */
     extern void BeltPotionProbe(Player *pl);
     BeltPotionProbe(pp);
