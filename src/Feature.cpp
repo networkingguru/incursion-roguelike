@@ -1849,12 +1849,31 @@ Found:
                 for (tries = 1; tries <= 10; tries++) {
                     m = new Map();
                     DungeonLevels[n][i] = m->myHandle;
-                    m->Generate(dID, i, oMap(DungeonLevels[n][i - 1]), (int8)pl->GetAttr(A_LUC));
-                    if (m->PortalsConnected())
+                    /* inc-2f085: a level with a stair in a chasm is thrown away like a
+                       stranded portal. The last try makes no new chasm. */
+                    m->Generate(dID, i, oMap(DungeonLevels[n][i - 1]), (int8)pl->GetAttr(A_LUC), tries == 10);
+                    bool connected = m->PortalsConnected();
+                    bool stairBad = m->AnyStairInChasm();
+                    if (getenv("INCURSION_PORTAL_PROBE")) {
+                        char kp[1024];
+                        snprintf(kp, sizeof(kp), "%slogs/portalreach.log",
+                            (const char*)T1->IncursionDirectory);
+                        FILE *kl = fopen(kp, "a");
+                        if (kl) {
+                            fprintf(kl, "PORTALREACH_TRY depth=%d attempts=%d connected=%d stair_in_chasm=%d\n",
+                                (int)i, (int)tries, (int)connected, (int)stairBad);
+                            fclose(kl);
+                        }
+                    }
+                    if (connected && !stairBad)
                         break;
                     if (tries == 10) {
-                        Error("inc-5caj: dID=%d depth=%d kept a portal stranded after 10 regenerations; accepting it.",
-                            (int)dID, (int)i);
+                        if (!connected)
+                            Error("inc-5caj: dID=%d depth=%d kept a portal stranded after 10 regenerations; accepting it.",
+                                (int)dID, (int)i);
+                        if (stairBad)
+                            Error("inc-2f085: dID=%d depth=%d kept a stair in a chasm after 10 regenerations; accepting it.",
+                                (int)dID, (int)i);
                         break;
                     }
                     if (getenv("INCURSION_PORTAL_PROBE")) {
