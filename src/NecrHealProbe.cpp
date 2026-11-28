@@ -57,6 +57,7 @@ static void NHCase(Player *p, const char *cs, const char *name, int hp, bool wan
     NHLog(cs, before, after, cap, false, pass);
 }
 
+/* inc-qpiyc: entry point; see tools/check_necr_heals_undead.sh. */
 void NecrHealProbe(Player *pl)
 {
     if (!getenv("INCURSION_NECR_HEAL_PROBE")) return;
