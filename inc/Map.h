@@ -400,7 +400,7 @@ class Map: public Object
     void WriteBlobs(Rect &r, rID regID, rID bID);
 
     void LoadFixedMap(rID mID, int16 _Depth, Map *Above, int8 _Luck);
-    void Generate(rID dunID, int16 Depth, Map *Above,int8 Luck);
+    void Generate(rID dunID, int16 Depth, Map *Above,int8 Luck, bool noNewChasm = false);
     void GeneratePrompt();
     void DrawPanel(uint8 x, uint8 y,rID regID=0);
     void PopulatePanel(Rect &r, uint16 extraFlags=0); /* HACKFIX */
@@ -440,6 +440,11 @@ class Map: public Object
        itself runs, once, before the level is handed back. Both share the
        door-aware walk PortalReachProbe measures with; see src/MakeLev.cpp. */
     bool PortalsConnected();
+    /* inc-2f085: is the stair at (x,y) in a chasm (on TF_FALL, or on a floor
+       island the chasm cuts off)? AnyStairInChasm tests every up and down
+       stair; Game::GetDungeonMap regenerates a level when it is true. */
+    bool StairInChasm(int16 x, int16 y, int *reason = NULL, int32 *reached = NULL);
+    bool AnyStairInChasm();
     void RepairStrandedPortals(int16 Depth);
 
     EvReturn thEnGen(rID xID, uint32 fl, int8 CR, uint16 enAlign);

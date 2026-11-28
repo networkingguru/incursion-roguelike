@@ -214,6 +214,7 @@ INCURSION_SPELLFLAG_PROBE	pre-registry	-
 INCURSION_SQUARE_BOLT_PROBE	inc-s87gl	bolt aimed at a square or cast in a direction: flight glyphs and per-square effect (tools/check_square_bolt_flight.sh)
 INCURSION_ST7_ANIM	inc-jw0hw	with the effect-light probe, wakes a Skull Trap once at the given OPT_ANIMATION and prints the stream position and the next draw (tools/check_effect_light.sh ST7)
 INCURSION_STACK_PROBE	pre-registry	-
+INCURSION_STAIR_FALL_FORCE	inc-2f085	value pre: chasm on and around every up stair except on the no-new-chasm last try (tools/check_stair_on_fall.sh)
 INCURSION_STAIR_PROBE	pre-registry	-
 INCURSION_STAIR_WARN_PROBE	pre-registry	-
 INCURSION_STONE_FLESH_LOOT_PROBE	pre-registry	-
