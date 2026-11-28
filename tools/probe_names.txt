@@ -203,6 +203,7 @@ INCURSION_SEED	pre-registry	-
 INCURSION_SEED_TICK	inc-10v7f	seed tick so a built and a walked character share one first-turn stream
 INCURSION_SELFAIM_PROBE	pre-registry	-
 INCURSION_SENESCHAL_PROBE	pre-registry	-
+INCURSION_SHAPEHP_PROBE	inc-ceujm	creates a gold dragon, shifts it to human form and back, logs hit points (tools/check_shapeshift_hp.sh)
 INCURSION_SHOP_MARKUP_PROBE	pre-registry	-
 INCURSION_SLEEP_QUALITY_PROBE	pre-registry	-
 INCURSION_SNEAK_FORCE_LISTEN	pre-registry	-

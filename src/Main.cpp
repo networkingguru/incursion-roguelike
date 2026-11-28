@@ -594,6 +594,11 @@ void Game::Play() {
     extern void MonsterInitProbe(Player *pl);
     MonsterInitProbe(pp);
 
+    /* inc-ceujm: off unless INCURSION_SHAPEHP_PROBE is set; needs a live map.
+       See src/ShapeshiftHpProbe.cpp and tools/check_shapeshift_hp.sh. */
+    extern void ShapeshiftHpProbe(Player *pl);
+    ShapeshiftHpProbe(pp);
+
     /* inc-4trf: off unless INCURSION_MONSTER_FEAT_PROBE is set; needs a live
        map. See MonsterFeatProbe (src/MonsterFeatProbe.cpp) and
        tools/check_monster_feats_live.sh. */

@@ -1092,9 +1092,15 @@ void Creature::Shapeshift(rID _mID, bool merge, Item* PolySource) {
        its CalcValues. Same on Win32. Run on real hit points, before cHP
        becomes a percentage. Observed, inc-o37m, not sent. */
     CalcValues();
-    cHP = (cHP * 100) / max(1, mHP + Attr[A_THP]);
-    CalcHP();
-    cHP = max((cHP*(mHP + Attr[A_THP])) / 100, 1);
+    /* upstream: a monster that changed shape took the hit dice of the form it
+       wore (a gold dragon in human form kept 1 HD). Plain C++ logic, same on
+       Win32. A monster keeps its maximum and current hit points across a
+       shape change. Traced, inc-ceujm, NOT sent. */
+    if (isCharacter()) {
+        cHP = (cHP * 100) / max(1, mHP + Attr[A_THP]);
+        CalcHP();
+        cHP = max((cHP*(mHP + Attr[A_THP])) / 100, 1);
+    }
     if (m && m->InBounds(x, y)) // ww: bugfix! 
         m->Update(x, y);
 }
