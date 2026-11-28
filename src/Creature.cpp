@@ -97,6 +97,7 @@ Creature::Creature(rID _mID, int16 _Type):
   cFP = Attr[A_FAT] = 0;
   ManaPulse = 0;
   QuietTurns = 0;
+  Facing = CENTER; /* inc-0hdyu */
   LightAverseWasBright = false;
   /* inc-30ps: no in-class initialiser gives TouchDef (field 286) a value,
      so a creature loaded from a save written before that field existed
@@ -104,6 +105,19 @@ Creature::Creature(rID _mID, int16 _Type):
      CalcValues(). Zero here matches Attr[]'s own zero start above. */
   TouchDef = 0;
 }
+
+/* inc-0hdyu: Facing is the 8-way direction nearest the true bearing (ConeFacing,
+   src/Light.cpp), so the target lies inside the cone the facing lights. */
+void Creature::FaceSquare(int16 tx, int16 ty)
+  {
+    Dir d = ConeFacing(tx - x, ty - y);
+    if (d != CENTER) Facing = d;
+  }
+
+void Creature::FaceThing(Thing *t)
+  {
+    if (t && t->m == m) FaceSquare(t->GetX(), t->GetY());
+  }
                                     
 void Creature::SetImage()         
   {

@@ -27,6 +27,9 @@ extern void AnimSpeedReport(int option);
 extern int16 Silence;
 extern bool isExchange;
 extern void LOFSetForcedRoll(int8 r);
+#ifdef POSIX_TERM
+extern void ReelScreenDump(const char *label);   /* src/Wposix.cpp */
+#endif
 extern void LOFSetForcedSaveThrowRoll(int8 r);
 extern void LOFClearForcedSaveThrowRoll();
 extern Trap *SkullTrapPlace(Player *pl, Map *mp, rID trapR, rID skull, rID skullSpell, int x, int y);
@@ -852,6 +855,125 @@ void WeaponReel(Player *pl, Map *mp, rID floor, rID wall, const char *only, cons
         pl->mHP = pl->cHP = 30000;
         ViewLog(pl, w.key, "after");
     }
+}
+
+/* inc-0hdyu: the lantern clips. The player carries one lit lantern in a dark room with one wall pillar, and turns through four facings: a step
+   east, a step south, a punch at a hobgoblin to the west, a Magic Missile at a hobgoblin northeast and off the diagonal. "brass lantern" is the
+   round light, "bullseye lantern" the cone; the two clips run the same moves, so the pair shows what the cone changes. */
+/* The console build's screen dump of one facing, when INCURSION_REEL_DUMP is set: logs/screens/<n>-<key>-<facing>.txt. */
+void LanternDump(const char *key, const char *facing) {
+#ifdef POSIX_TERM
+    if (!getenv("INCURSION_REEL_DUMP")) return;
+    char label[120];
+    snprintf(label, sizeof label, "%s-%s", Sanitize(key).c_str(), facing);
+    ReelScreenDump(label);
+#else
+    (void)key; (void)facing;
+#endif
+}
+
+/* The terrain within 12 squares of the carrier, as REEL_TERRAIN lines: # solid, . open floor, @ the carrier. */
+void LanternTerrain(Player *pl, Map *mp, const char *key, const char *facing) {
+    for (int dy = -12; dy <= 12; ++dy) {
+        char row[32];
+        for (int dx = -12; dx <= 12; ++dx) {
+            const int x = pl->x + dx, y = pl->y + dy;
+            row[dx + 12] = (!dx && !dy) ? '@' : (!mp->InBounds(x, y) || mp->OpaqueAt(x, y)) ? '#' : '.';
+        }
+        row[25] = 0;
+        Error("REEL_LANTERN_TERRAIN %s %s %d %s", key, facing, dy, row);
+    }
+}
+
+void LanternClip(Player *pl, Map *mp, rID floor, rID wall, const char *key, int &count) {
+    const rID hob = FIND("hobgoblin"), missile = FIND("Magic Missile");
+    if (!hob || !missile || !FIND(key) || !pl->isCharacter()) { Error("REEL_ERROR lantern clip %s: a resource or the character is missing", key); return; }
+    BuildRoom(mp, pl, floor, wall, false);
+    Error("REEL_ROOM %d %s dark", count + 1, key);
+    LightFlashClearAll();
+    WStrip(pl, SL_LIGHT); WStrip(pl, SL_WEAPON); WStrip(pl, SL_READY);
+    pl->mHP = pl->cHP = 30000;
+    /* Open floor for the beam: the room's floor is widened to rows 5-29, and the carrier starts at (14,17), so every facing the clip uses
+       (east, south, west, northeast) has at least 10 open squares ahead. One pillar stands 6 squares down the east beam: its wall shadow shows. */
+    for (int y = 5; y <= 29; ++y)
+        for (int x = RX0; x <= RX1; ++x)
+            if (!InBlock(x, y)) PutTerrain(mp, floor, x, y);
+    pl->PlaceAt(mp, 14, 17);
+    for (int y = PY - 2; y <= PY + 2; ++y) PutTerrain(mp, floor, STUBX, y);   /* BuildRoom's wall stub for the spill clips: not in this scene */
+    PutTerrain(mp, wall, 21, 17);
+    Item *it = WMake(pl, key, -1, -1, NULL);
+    if (!it || !WWield(pl, it, SL_LIGHT)) { Error("REEL_ERROR lantern clip %s: the lantern did not go into the light slot", key); return; }
+    pl->GainPermStati(TRUE_SIGHT, pl, SS_MISC, 30, 0, 0);   /* the creatures are seen in the dark without lighting a square */
+    const int sp = theGame->SpellNum(missile);
+    const uint32 spell0 = pl->Spells[sp];
+    const int mana0 = pl->Options[OPT_INF_MANA];
+    pl->Spells[sp] |= SP_KNOWN | SP_INHERENT;
+    pl->Options[OPT_INF_MANA] = 1;
+    WRefresh(pl);
+    ++count;
+    char cname[200];
+    snprintf(cname, sizeof cname, "%03d-%s", count, Sanitize(key).c_str());
+    Error("REEL %d %s lantern", count, key);
+    LanternTerrain(pl, mp, key, "start");
+    Error("REEL_KEY %d %s", count, key);
+    ViewLog(pl, key, "before");
+    FrameClip(cname);
+    pl->MyTerm->StopWatch(900);
+    Silence = 1;
+    ThrowDir(EV_MOVE, EAST, pl);
+    Silence = 0;
+    WRefresh(pl);
+    LanternDump(key, "east");
+    LanternTerrain(pl, mp, key, "east");
+    Error("REEL_LANTERN %s east player %d,%d facing %d", key, (int)pl->x, (int)pl->y, (int)pl->Facing);
+    pl->MyTerm->StopWatch(1200);
+    Silence = 1;
+    ThrowDir(EV_MOVE, SOUTH, pl);
+    Silence = 0;
+    WRefresh(pl);
+    LanternDump(key, "south");
+    LanternTerrain(pl, mp, key, "south");
+    Error("REEL_LANTERN %s south player %d,%d facing %d", key, (int)pl->x, (int)pl->y, (int)pl->Facing);
+    pl->MyTerm->StopWatch(1200);
+    Monster *w = new Monster(hob);
+    w->mHP = w->cHP = 500;
+    w->CalcValues();
+    w->PlaceAt(mp, pl->x - 1, pl->y, true);
+    LOFSetForcedRoll(20);
+    Silence = 1;
+    ThrowVal(EV_NATTACK, 0, pl, w);
+    Silence = 0;
+    LOFSetForcedRoll(0);
+    WRefresh(pl);
+    LanternDump(key, "west");
+    LanternTerrain(pl, mp, key, "west");
+    Error("REEL_LANTERN %s west player %d,%d facing %d", key, (int)pl->x, (int)pl->y, (int)pl->Facing);
+    pl->MyTerm->StopWatch(1200);
+    Monster *n = new Monster(hob);
+    n->mHP = n->cHP = 500;
+    n->CalcValues();
+    n->PlaceAt(mp, pl->x + 3, pl->y - 4, true);
+    EventInfo ce; ce.Clear();
+    ce.EActor = pl; ce.EMap = mp; ce.eID = missile; ce.isSpell = true; ce.ETarget = n; ce.EVictim = n;
+    Silence = 1;
+    ReThrow(EV_CAST, ce);
+    Silence = 0;
+    WRefresh(pl);
+    LanternDump(key, "northeast");
+    LanternTerrain(pl, mp, key, "northeast");
+    Error("REEL_LANTERN %s northeast player %d,%d facing %d", key, (int)pl->x, (int)pl->y, (int)pl->Facing);
+    pl->MyTerm->StopWatch(1500);
+    pl->Spells[sp] = spell0;
+    pl->Options[OPT_INF_MANA] = mana0;
+    pl->RemoveStati(TRUE_SIGHT);
+    pl->mHP = pl->cHP = 30000;
+    ViewLog(pl, key, "after");
+}
+
+void LanternReel(Player *pl, Map *mp, rID floor, rID wall, const char *only, int &count) {
+    static const char *const keys[] = { "bullseye lantern", "brass lantern" };
+    for (size_t k = 0; k < 2; ++k)
+        if (WantedByFilter(only, keys[k])) LanternClip(pl, mp, floor, wall, keys[k], count);
 }
 
 } /* namespace */
@@ -1739,6 +1861,7 @@ void EffectReelProbe(Player *pl) {
     }
     TEFF(breath)->ef.aval = AR_BREATH;   /* inc-epzc0 */
     WeaponReel(pl, mp, floor, wall, only, table, count);
+    LanternReel(pl, mp, floor, wall, only, count);
     Error("REEL_DONE %d", count);
 
     LightFlashClearAll();

@@ -112,9 +112,9 @@ EvReturn Creature::Walk(EventInfo &e) {
 
 	if (e.Event != EV_PUSH) {
 		if (e.isDir)
-			LastMoveDir = (Dir)e.EDir;
+			{ LastMoveDir = (Dir)e.EDir; if (e.EDir >= 0 && e.EDir <= LAST_DIR) Facing = (Dir)e.EDir; }
 		else if (e.isLoc)
-			LastMoveDir = DirTo(e.EXVal, e.EYVal);
+			{ LastMoveDir = DirTo(e.EXVal, e.EYVal); if (LastMoveDir >= 0 && LastMoveDir <= LAST_DIR) Facing = LastMoveDir; }
 	}
 
 	switch (e.Event) {

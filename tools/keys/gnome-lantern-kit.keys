@@ -1,0 +1,43 @@
+# Create a gnome warrior with Point Buy and dump the inventory screen (bd inc-0hdyu).
+# tools/check_gnome_lantern_kit.sh reads logs/screens/0001-inv.txt: the Light Source slot must hold the
+# bullseye lantern the gnome race grants (lib/races.irh) and no brass lantern may be carried.
+#
+# Point Buy (the "p" at the attribute screen): STR 9, DEX 18, CON 18, INT 18, WIS 5, CHA 18, LUC 17 spends all 75 points,
+# so no rolled attribute set and no perk roll can open a prompt this script does not answer. Every choice after it is a
+# letter or a name, never a roll.
+
+a       # Initial Choices: [a] Create a New Character
+n       # Alter the character generation options? -- no
+y       # Your options will place the game in Explore Mode. Continue? -- yes
+
+@choose "Gnome"
+@choose "Gnome (Standard)"
+@choose "Warrior"
+
+p       # Abort to Point Buy; every attribute starts at 8, with 75 points
+        # STR 9, DEX 18, CON 18, INT 18, WIS 5, CHA 18, LUC 17 == exactly 75
+RIGHT DOWN RIGHT*10 DOWN RIGHT*10 DOWN RIGHT*10 DOWN LEFT*3 DOWN RIGHT*10 DOWN RIGHT*9
+ENTER
+y       # Are these your final stats? -- yes
+
+@choose "Neutral"
+a       # First feat
+a       # Second feat
+a       # Focus on which weapon
+
+# Skill Manager. Nine ranks, spent on the first five rows (the exact rows do not matter),
+# and Mining is far below them in the list and MUST NOT
+# receive a rank; one rank in it makes this script measure nothing.
+RIGHT*3 DOWN RIGHT*3 DOWN RIGHT*3 DOWN RIGHT*3 DOWN RIGHT*3 DOWN
+ENTER y
+
+@while "wish to worship" y
+@choose "The Disciplined Expert"
+
+ESC     # the keystroke that lands in the dungeon
+
+i
+@dump:inv
+ESC
+SPACE
+@dump:end

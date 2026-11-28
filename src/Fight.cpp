@@ -1495,6 +1495,9 @@ EvReturn Creature::RAttack(EventInfo &e)
   if (!e.EItem2)
     return ABORT;
 
+  if (e.ETarget) FaceThing(e.ETarget); /* inc-0hdyu: a throw or missile turns the cone */
+  else if (e.isLoc) FaceSquare(e.EXVal, e.EYVal);
+
     /* Watch out for Traps in EItem! */ 
     if (e.EItem && !e.EItem->isItem())
       e.EItem = NULL;
@@ -6402,6 +6405,8 @@ EvReturn Creature::Strike(EventInfo &e) /* this == EActor */
       e.EItem = NULL;
 
     EludeProbeNote("strike", e);
+
+    FaceThing(e.ETarget); /* inc-0hdyu: an attack turns the cone */
 
     if (e.EActor->isMType(MA_FUNGI) && e.EVictim->isMType(MA_FUNGI))
       if (e.EActor->tmID == e.EVictim->tmID)

@@ -2306,7 +2306,8 @@ Wizard / Druid / Scroll Spell "Pyrotechnics" : EA_GENERIC
             if (hMon) {
               hTorch = hMon->InSlot(SL_LIGHT);
               if (hTorch && (hTorch->iID == $"torch" ||
-                          hTorch->iID == $"brass lantern"))
+                          hTorch->iID == $"brass lantern" ||
+                          hTorch->iID == $"bullseye lantern"))
               if (hTorch->GetLightRange())
                 return NOTHING;
               }
