@@ -1519,7 +1519,21 @@ extern unsigned long long RNGCalls;
 #define PROBE2(where)
 #endif
 
-void Map::Generate(rID _dID, int16 _Depth, Map *Above, int8 Luck) {
+/* inc-2f085: may a down stair stand on (x,y)? `useRegion` adds the rule that
+   no region already holding a stair gets another. */
+static bool DownStairSquareOK(Map *m, int16 x, int16 y, rID *stairsAt, bool useRegion) {
+    if (m->At(x, y).Solid || m->At(x, y).Priority > PRIO_ROOM_FLOOR ||
+            TTER(m->TerrainAt(x, y))->HasFlag(TF_WATER) ||
+            TTER(m->TerrainAt(x, y))->HasFlag(TF_FALL))
+        return false;
+    if (useRegion)
+        for (int k = 0; stairsAt[k]; k++)
+            if (m->RegionAt(x, y) == stairsAt[k])
+                return false;
+    return true;
+}
+
+void Map::Generate(rID _dID, int16 _Depth, Map *Above, int8 Luck, bool noNewChasm) {
     int16 i, j, n, fCount, tot, c;
     int16 x, y, sx, sy, dx, dy, cx, cy, px, py, Streamers, Tries;
     rID xtID, sID, xID;
@@ -1648,6 +1662,9 @@ StreamChosen:
             if (Depth == Con[DUN_DEPTH])
                 if (TREG(sID)->HasFlag(RF_CHASM))
                     continue;
+            /* inc-2f085: the last regeneration try makes no chasm (see also the copy from above). */
+            if (noNewChasm && TREG(sID)->HasFlag(RF_CHASM))
+                continue;
             break;
         }
         if (j == 20)
@@ -1670,7 +1687,8 @@ SecondStreamerSame:
     if (random(100) < (int16)Con[REDUCE_CHASM_CHANCE])
         NarrowChasm = true;
 
-    if (Above && (Depth != Con[DUN_DEPTH]))
+    /* inc-2f085: the no-new-chasm last try copies no chasm from above either. */
+    if (Above && (Depth != Con[DUN_DEPTH]) && !noNewChasm)
         for (x = 0; x < sizeX; x++)
             for (y = 0; y < sizeY; y++) {
                 xtID = Above->RegionAt(x, y);
@@ -1826,6 +1844,15 @@ SecondStreamerSame:
                 PanelsDrawn[y] |= (1 << x);
             }
 
+    /* inc-2f085: rooms ("Twisting Chasm", "Jagged Chasm", "Floating Rock") write chasm
+       too. The no-chasm last try turns every fall square back into floor, at the
+       square's own priority, so no stair can stand in a chasm. */
+    if (noNewChasm)
+        for (x = 0; x < sizeX; x++)
+            for (y = 0; y < sizeY; y++)
+                if (TTER(TerrainAt(x, y))->HasFlag(TF_FALL))
+                    WriteAt(r, x, y, FIND("floor"), RegionAt(x, y), At(x, y).Priority, true);
+
     /* Step 5: Connect Each Panel */
     {
         int numPanels = panelsX * panelsY;
@@ -1939,6 +1966,15 @@ SecondStreamerSame:
                         }
                     }
 #endif
+                    /* inc-2f085: forcing controls for tools/check_stair_on_fall.sh.
+                       "pre": fill the 5x5 around the stair with chasm, except on the
+                       no-new-chasm last try. Unset: no effect, no random(). */
+                    const char *fallForce = getenv("INCURSION_STAIR_FALL_FORCE");
+                    if (fallForce && !strcmp(fallForce, "pre") && !noNewChasm)
+                        for (int16 fx = t->x - 2; fx <= t->x + 2; fx++)
+                            for (int16 fy = t->y - 2; fy <= t->y + 2; fy++)
+                                if (InBounds(fx, fy) && !At(fx, fy).Solid)
+                                    WriteAt(r, fx, fy, FIND("chasm"), RegionAt(fx, fy), PRIO_FEATURE_FLOOR);
                     st = new Portal(Con[STAIRS_UP]);
                     ASSERT(st);
                     if (SolidAt(t->x, t->y)) {
@@ -1947,6 +1983,12 @@ SecondStreamerSame:
                         for (j = 0; j < 8; j++)
                             WriteAt(r, t->x + DirX[j], t->y + DirY[j], FIND("dungeon wall"), RegionAt(t->x, t->y), PRIO_CORRIDOR_WALL);
                     }
+                    /* upstream: the stair goes on the square under the down stair above and
+                       only a solid square is checked, so a chasm there puts the stair in a
+                       chasm (fall to depth+1 on the first step). Win32/original typedefs
+                       do the same: plain control flow. Observed: tools/check_stair_on_fall.sh.
+                       Fix: Game::GetDungeonMap regenerates the level (Map::AnyStairInChasm).
+                       inc-2f085. Not sent. */
                     st->PlaceAt(this, t->x, t->y);
                     if (RegionAt(t->x, t->y))  {
                         for (j = 0; stairsAt[j]; j++)
@@ -2092,20 +2134,27 @@ SecondStreamerSame:
     if ((int16)Con[MAX_STAIRS] && Depth < (int16)Con[DUN_DEPTH]) {
         j = (int16)Con[MIN_STAIRS] + random((int16)(Con[MAX_STAIRS] - Con[MIN_STAIRS]));
         for (i = 0; i != j; i++) {
+            /* upstream: the old loop tested "region already has a stair" with `continue`
+               in a do-while, which jumps to the exit test and rejects nothing; after 500
+               failed tries it also placed on the last random square, even a rejected
+               one (chasm, water, rock). Plain control flow, same on Win32. Traced by
+               reading, not Observed. inc-2f085. Not sent. */
             Tries = 0;
+            bool found = false;
             do {
                 x = random((int16)Con[LEVEL_SIZEX]);
                 y = random((int16)Con[LEVEL_SIZEY]);
-                if (Tries++ > 500)
-                    break;
-                bool already = false;
-                for (int k = 0; stairsAt[k]; k++)
-                    if (RegionAt(x, y) == stairsAt[k])
-                        already = true;
-                if (already) continue;
-            } while (At(x, y).Solid || (At(x, y).Priority > PRIO_ROOM_FLOOR) ||
-                TTER(TerrainAt(x, y))->HasFlag(TF_WATER) ||
-                TTER(TerrainAt(x, y))->HasFlag(TF_FALL));
+                if (DownStairSquareOK(this, x, y, stairsAt, true))
+                    found = true;
+            } while (!found && Tries++ < 500);
+            for (int pass = 0; !found && pass < 2; pass++)
+                for (int16 sx2 = 0; !found && sx2 < (int16)Con[LEVEL_SIZEX]; sx2++)
+                    for (int16 sy2 = 0; !found && sy2 < (int16)Con[LEVEL_SIZEY]; sy2++)
+                        if (DownStairSquareOK(this, sx2, sy2, stairsAt, pass == 0)) {
+                            x = sx2; y = sy2; found = true;
+                        }
+            if (!found)
+                continue;
             st = new Portal(Con[STAIRS_DOWN]);
             ASSERT(st)
             st->PlaceAt(this, x, y);
@@ -4393,6 +4442,39 @@ void PortalReachProbe(Map *m, int16 Depth) {
                 fprintf(log, "PORTALREACH_NBR %s\n", row);
             }
         }
+        /* inc-2f085: how many chasm squares and stairs this level holds, so a
+           check can tell a level that could fail from one that could not. */
+        {
+            int32 fallSq = 0, stairs = 0;
+            for (int16 fx = 0; fx < sx; fx++)
+                for (int16 fy = 0; fy < sy; fy++)
+                    if (TTER(m->TerrainAt(fx, fy))->HasFlag(TF_FALL))
+                        fallSq++;
+            for (k = 0; k < pc; k++)
+                if (TFEAT(((Portal*)portals[k])->fID)->xval == POR_DOWN_STAIR ||
+                    TFEAT(((Portal*)portals[k])->fID)->xval == POR_UP_STAIR)
+                    stairs++;
+            fprintf(log, "PORTALREACH_FALL depth=%d fall_squares=%d stairs=%d\n",
+                (int)Depth, (int)fallSq, (int)stairs);
+        }
+        /* inc-2f085: a stair in a chasm, by the same test the game uses to
+           regenerate (Map::StairInChasm). Read-only, no random(). */
+        for (k = 0; k < pc; k++) {
+            Thing *pt = portals[k];
+            if (TFEAT(((Portal*)pt)->fID)->xval != POR_DOWN_STAIR &&
+                TFEAT(((Portal*)pt)->fID)->xval != POR_UP_STAIR)
+                continue;
+            int why = 0; int32 reached = 0;
+            if (!m->StairInChasm(pt->x, pt->y, &why, &reached))
+                continue;
+            const char *kind = TFEAT(((Portal*)pt)->fID)->xval == POR_DOWN_STAIR ? "down" : "up";
+            if (why == 1)
+                fprintf(log, "PORTALREACH_ONFALL depth=%d x=%d y=%d kind=%s terrain=\"%s\"\n",
+                    (int)Depth, (int)pt->x, (int)pt->y, kind, NAME(m->TerrainAt(pt->x, pt->y)));
+            else
+                fprintf(log, "PORTALREACH_ISLAND depth=%d x=%d y=%d kind=%s reached=%d\n",
+                    (int)Depth, (int)pt->x, (int)pt->y, kind, (int)reached);
+        }
         fflush(log);
     }
 
@@ -4500,6 +4582,59 @@ static int32 PortalReachCollect(Map *m, Thing ***outPortals) {
             portals[pc++] = t;
     *outPortals = portals;
     return pc;
+}
+
+/* inc-2f085: is the stair at (x,y) in a chasm? Yes when its square has
+   TF_FALL (*reason 1), or when an 8-way walk from it over non-solid non-fall
+   squares (a door passes) reaches no square outside its own 3x3 (*reason 2, a
+   floor island; *reached counts the squares walked). Read-only, no RNG. */
+bool Map::StairInChasm(int16 x, int16 y, int *reason, int32 *reached) {
+    if (reason) *reason = 0;
+    if (reached) *reached = 0;
+    if (TTER(TerrainAt(x, y))->HasFlag(TF_FALL)) {
+        if (reason) *reason = 1;
+        return true;
+    }
+    int16 sx = SizeX(), sy = SizeY();
+    int32 cells = (int32)sx * (int32)sy;
+    int32 *q = (int32*)malloc(sizeof(int32) * cells);
+    int8 *seen = (int8*)calloc(cells, 1);
+    int32 qh = 0, qt = 0;
+    bool escaped = false;
+    q[qt++] = (int32)y * sx + x;
+    seen[q[0]] = 1;
+    while (qh < qt && !escaped) {
+        int32 cur = q[qh++];
+        int16 cx = (int16)(cur % sx), cy = (int16)(cur / sx);
+        for (int16 d = 0; d != 8 && !escaped; d++) {
+            int16 ax = (int16)(cx + DirX[d]), ay = (int16)(cy + DirY[d]);
+            if (!InBounds(ax, ay) || seen[(int32)ay * sx + ax])
+                continue;
+            if ((FDoorAt(ax, ay) == NULL && SolidAt(ax, ay)) ||
+                    TTER(TerrainAt(ax, ay))->HasFlag(TF_FALL))
+                continue;
+            seen[(int32)ay * sx + ax] = 1;
+            q[qt++] = (int32)ay * sx + ax;
+            if (abs(ax - x) > 1 || abs(ay - y) > 1)
+                escaped = true;
+        }
+    }
+    if (reached) *reached = qt;
+    free(q);
+    free(seen);
+    if (!escaped && reason) *reason = 2;
+    return !escaped;
+}
+
+bool Map::AnyStairInChasm() {
+    Thing *t; int32 i;
+    MapIterate(this, t, i)
+        if (t->Type == T_PORTAL &&
+                (TFEAT(((Portal*)t)->fID)->xval == POR_DOWN_STAIR ||
+                 TFEAT(((Portal*)t)->fID)->xval == POR_UP_STAIR) &&
+                StairInChasm(t->x, t->y))
+            return true;
+    return false;
 }
 
 /* inc-5caj: silent, read-only, door-aware "does every portal share one

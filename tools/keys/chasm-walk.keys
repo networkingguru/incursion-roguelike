@@ -1,0 +1,31 @@
+# Nine wizard depth jumps to depth 10, so every dungeon depth is generated once.
+# Used by tools/check_stair_on_fall.sh (bd inc-2f085). It is the jump route of
+# levitate-bottom-save.keys with the movement between jumps replaced by `s .*2`:
+# that movement was seed 1's route and stalled other seeds. No chasm is forced,
+# and no save is made.
+
+@include chargen.keys
+
+@dump:arrival
+
+w y p "2" ENTER
+s .*2
+w p "3" ENTER
+s .*2
+w p "4" ENTER
+s .*2
+w p "5" ENTER
+s .*2
+w p "6" ENTER
+s .*2
+w p "7" ENTER
+s .*2
+w p "8" ENTER
+s .*2
+w p "9" ENTER
+s .*2
+w p "10" ENTER
+
+# One key dismisses the wizard depth-change dialog.
+ESC
+@dump:on-bottom
