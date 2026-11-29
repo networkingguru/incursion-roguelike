@@ -14,7 +14,8 @@
 # name is no longer reported, so the list cannot go stale.
 #
 # fact: the compiler's warning text -- the tree's own lib/ and src/RComp.cpp; no seed, no session
-# fact: the compile ran -- module mtime must move and the "Parsed [main.irc]" line must appear
+# fact: the compile ran -- the private module (mktemp dir below) must appear and the "Parsed [main.irc]" line must appear
+# fact: the tree's module -- never written; the compile writes a private mod/ under mktemp
 # fact: settings -- none read; the compiler reads no options file
 #
 # Usage: tools/check_unresolved_refs.sh
@@ -23,7 +24,6 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 BIN="$ROOT/incursion-headless"
-MOD="$ROOT/mod/Incursion.Mod"
 ALLOW="$ROOT/tools/unresolved_refs.allow"
 mkdir -p logs
 LOG="$ROOT/logs/unresolved-refs.log"
@@ -31,14 +31,21 @@ LOG="$ROOT/logs/unresolved-refs.log"
 [ -x "$BIN" ] || { echo "COULD NOT MEASURE: no $BIN. Run: BACKEND=posix ./build_macos.sh"; exit 2; }
 [ -f "$ALLOW" ] || { echo "FAIL: missing $ALLOW"; exit 1; }
 
-before=0; [ -f "$MOD" ] && before="$(stat -f '%m' "$MOD")"
-sleep 1
-if ! "$BIN" -compile main.irc > "$LOG" 2>&1; then
+# The compiler writes mod/Incursion.Mod and lib/program.i under INCURSIONPATH.
+# Give it a private copy of lib/ and an empty mod/, so it never writes the
+# tree's files while the soak of a landing gate loads them (inc-btk1t).
+PRIV="$(mktemp -d "$ROOT/logs/unresolved-refs.XXXXXX")" || { echo "COULD NOT MEASURE: no temp dir"; exit 2; }
+trap 'rm -rf "$PRIV"' EXIT
+mkdir "$PRIV/mod" "$PRIV/logs" "$PRIV/save"
+ln -s "$ROOT/inc" "$PRIV/inc"
+cp -R "$ROOT/lib" "$PRIV/lib"
+rm -f "$PRIV/lib/program.i"
+MOD="$PRIV/mod/Incursion.Mod"
+if ! INCURSIONPATH="$PRIV/" "$BIN" -compile main.irc > "$LOG" 2>&1; then
     echo "FAIL: the module compile exited non-zero. See $LOG"; tail -5 "$LOG"; exit 1
 fi
-after=0; [ -f "$MOD" ] && after="$(stat -f '%m' "$MOD")"
-if [ "$after" = "$before" ] || ! grep -q 'Parsed \[main.irc\]' "$LOG"; then
-    echo "FAIL: the compile left no proof it ran (module not refreshed or no Parsed line). See $LOG"
+if [ ! -s "$MOD" ] || ! grep -q 'Parsed \[main.irc\]' "$LOG"; then
+    echo "FAIL: the compile left no proof it ran (no private module or no Parsed line). See $LOG"
     exit 1
 fi
 
