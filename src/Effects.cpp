@@ -35,6 +35,9 @@
 #include "Incursion.h"
 #include "HideCheck.h"
 
+/* inc-nxuus: the forced damage-die roll of src/Fight.cpp (INCURSION_FORCE_DAMAGE_ROLL), also used by spell damage. */
+extern int16 ForcedDmgRoll(Dice &d);
+
 /* Kludge to convey extra info */
 
 EvReturn Magic::Vision(EventInfo &e)
@@ -161,7 +164,7 @@ EvReturn Magic::Blast(EventInfo &e)
   /* For breath weapons, damage isn't 
      prerolled. Roll it now. */
   if (!e.eID)
-    e.vDmg = e.Dmg.Roll();
+    e.vDmg = ForcedDmgRoll(e.Dmg);
 
   int16 vicPlane = e.EVictim->onPlane();
 

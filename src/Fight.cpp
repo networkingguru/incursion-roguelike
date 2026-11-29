@@ -476,9 +476,11 @@ static bool SneakListenHeard(int16 moveSil, int16 listen)
    base-code fix and it never touches Dice::Roll (which also rolls hit
    points, mana, items and levels). */
 static int8 ForceDamageRoll = 0;
+static bool ForceDamageRollDone = false;
+void SetForceDamageRoll(int8 n) { ForceDamageRollDone = true; ForceDamageRoll = n; }
 static inline int8 GetForceDamageRoll()
 {
-    static bool done = false;
+    bool &done = ForceDamageRollDone;
     if (!done) {
         done = true;
         const char *s = getenv("INCURSION_FORCE_DAMAGE_ROLL");
@@ -493,7 +495,7 @@ static inline int8 GetForceDamageRoll()
 
 /* Mirrors Dice::Roll() exactly except that each die shows min(n,Sides)
    instead of random(Sides)+1 when the forced roll is on. */
-static inline int16 ForcedDmgRoll(Dice &d)
+int16 ForcedDmgRoll(Dice &d)
 {
     int n = GetForceDamageRoll();
     if (n < 1 || d.Sides <= 0)

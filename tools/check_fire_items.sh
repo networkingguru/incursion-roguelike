@@ -32,7 +32,8 @@
 # fact: the victim's saving throw -- LOFSetForcedSaveThrowRoll in the probe (the code behind INCURSION_FORCE_SAVE_ROLL): 1 always fails, 20 always succeeds
 # fact: the attack roll of the fire slam and of the arrow -- LOFSetForcedRoll(20) in the probe (the code behind INCURSION_LOF_FORCE_ROLL)
 # fact: the damage the fire deals -- read from the run (hit points lost by the player); the check compares item loss to that number and never to a dice value
-# fact: the damage can empty no item or kill the victim -- the probe gives the player a 10000-point temporary hit-point pool and sets the caster level (8d6 at most 48 against armor of 56 points); the check exits 2 when the player took no damage
+# fact: the damage can empty no item or kill the victim -- the probe asks for a 10000-point temporary hit-point pool (the game caps it at 16; the player has 31 hit points plus that 16-point pool, 47 in all) and sets the caster level (8d6 at most 48 against armor of 56 points; the resist cases force 40); the check exits 2 when the player took no damage
+# fact: the resist cases' damage dice -- SetForceDamageRoll(5) in the probe (the code behind INCURSION_FORCE_DAMAGE_ROLL, now also read by spell damage) shows every die at 5, so the level-8 Fireball does 40 (the player has 47 hit points in all) and is never fully absorbed (absorb limit 10 + 2*armor rating)
 # fact: the items worn -- the probe creates them (medium backpack, leather armour, quarterstaff, scroll stack) and logs each one's fire hardness and hit points
 # fact: resistance sources -- the probe grants a RESIST status with the elemental resistance effect id (flagged EF_PROTECTS_ITEMS) and one with no effect id (innate kind), and logs GearResistLevel
 # fact: floor scrolls -- the probe places one at (+1,+1) and one at (+4,0) of a radius-2 ball

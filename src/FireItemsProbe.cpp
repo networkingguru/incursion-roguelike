@@ -14,6 +14,7 @@
 extern void LOFSetForcedSaveThrowRoll(int8 r);
 extern void LOFClearForcedSaveThrowRoll();
 extern void LOFSetForcedRoll(int8 r);
+extern void SetForceDamageRoll(int8 n);
 
 namespace {
 
@@ -377,8 +378,12 @@ void FireItemsProbe(Player *p) {
     }
 
     /* resistance: the leather armour takes (damage - hardness) once. Level 8
-       rolls 8d6, at most 48, and the armour holds 56 points. */
+       rolls 8d6; every die is forced to show 5 (SetForceDamageRoll), so the damage is
+       40 and beats the absorb limit 10 + 2*vArm that a resisting victim absorbs
+       completely on a percent roll. The player has 31 hit points plus a 16-point pool,
+       47 in all (the 10000 above is capped), so 40 cannot kill. The armour holds 56 points. */
     SetLevel(k, 8);
+    SetForceDamageRoll(5);
     {
         const char *name[5] = { "resist_none", "resist_flagged", "resist_innate", "resist_both", "resist_immune" };
         for (int c = 0; c < 5; ++c) {
@@ -399,6 +404,7 @@ void FireItemsProbe(Player *p) {
         p->RemoveStati(RESIST);
         p->RemoveStati(IMMUNITY);
     }
+    SetForceDamageRoll(0);
 
     /* spill: a pack with one hit point left burns up and drops its scroll. */
     SetLevel(k, 4);
@@ -683,6 +689,7 @@ void FireItemsProbe(Player *p) {
     }
 
 Done:
+    SetForceDamageRoll(0);
     Error("FIRE_ITEMS done");
     p->Options[OPT_AUTOMORE] = more;
     theGame->PlayMode = playing;
