@@ -70,10 +70,13 @@ class Item: public Thing, public Magic
       virtual String & Describe(Player *p);
 	  virtual String & DescribeWithTitle(Player *p) {
 		  uint32 gid = GLYPH_ID_VALUE(Image);
+		  // upstream: -(char)BLACK is a NUL, which ends a C string on every platform and compiler (Win32 too), so a black glyph cut the title and dropped the Desc. Observed (tools/check_black_glyph_examine.sh red); inc-8vrs8; not sent.
+		  int glyphFore = GLYPH_FORE_VALUE(Image);
+		  if (glyphFore == BLACK) glyphFore = SHADOW;
 		  // To understand LITERAL_CHAR mangling, search for it elsewhere.
 		  return Format("%c%s%c ('%c%c%c%c%c')\n%s",
 			  -GREEN, (const char*)Name(NA_SINGLE | NA_XCAPS | NA_THE | NA_LONG | NA_MECH | NA_MONO | NA_NO_TERSE), -GREY,
-			  -(char)GLYPH_FORE_VALUE(Image), LITERAL_CHAR, LITERAL_CHAR1(gid), LITERAL_CHAR2(gid), -GREY,
+			  -(char)glyphFore, LITERAL_CHAR, LITERAL_CHAR1(gid), LITERAL_CHAR2(gid), -GREY,
 			  (const char *)Describe(p));
 	  }
       Creature* Owner() 
