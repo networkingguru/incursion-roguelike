@@ -799,6 +799,19 @@ EvReturn ThrowTerraDmg(int16 Ev, int16 DType, int16 DmgVal, const char*s, Object
     }
 
     r=RealThrow(EventStack[EventSP]);
+    /* inc-3hklb: a fire terrain that declares BURN_EXPOSED burns the gear of a
+       creature that took its fire, by the damage the creature took: 1 burns
+       the boots only (brimstone), 2 every exposed item (magma, curtain of
+       flame). Reasoned; not sent. */
+    if (Ev == EV_DAMAGE && DType == AD_FIRE && trID && RES(trID) &&
+        ((Thing *)victim)->isCreature()) {
+        Creature *cv = (Creature *)victim;
+        const int16 burn = (int16)RES(trID)->GetConst(BURN_EXPOSED);
+        const int16 took = (int16)EventStack[EventSP].aDmg;
+        if (burn && took > 0 && !cv->isDead() && !(cv->Flags & F_DELETE))
+            cv->BurnExposed(EventStack[EventSP], took,
+                burn == 1 ? Creature::BURN_BOOTS : Creature::BURN_ALL);
+    }
     EventSP--;
     return r;
 }

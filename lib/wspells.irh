@@ -5838,7 +5838,8 @@ Terrain "curtain of flame"
          TerraDmg on this square, which the handler passes straight to
          ThrowTerraDmg and the note reads back from GetTerraDmg. No save. */
       * WARN_DMG_TYPE AD_FIRE,
-      * WARN_DMG_FROM_MAP 1;
+      * WARN_DMG_FROM_MAP 1,
+      * BURN_EXPOSED 2;
     On Event EV_MON_CONSIDER {
       int16 rl;
       rl = EActor->ResistLevel(AD_FIRE);

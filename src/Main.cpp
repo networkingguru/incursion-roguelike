@@ -727,6 +727,11 @@ void Game::Play() {
     extern void CloakDamageProbe(Player *p);
     CloakDamageProbe(pp);
 
+    /* inc-3hklb: off unless INCURSION_FIRE_ITEMS_PROBE is set. See
+       FireItemsProbe (src/FireItemsProbe.cpp), tools/check_fire_items.sh. */
+    extern void FireItemsProbe(Player *p);
+    FireItemsProbe(pp);
+
     /* inc-w6t0: opt-in Stone to Flesh reproduction. */
     extern void StoneToFleshProbe(Player *p);
     StoneToFleshProbe(pp);

@@ -1485,6 +1485,31 @@ SkipThisTarget:;
     return DONE;
 }
 
+/* inc-3hklb: a missile that HIT a creature with a fire contact aura burns, by
+   the aura's own roll. It has landed on the map, so it has no owner and no
+   owner's resistance applies. The shooter takes nothing: response attacks need
+   adjacency. Reasoned; not sent. */
+static void AuraBurnMissile(EventInfo &e)
+{
+  TAttack buf[64]; int n, a;
+  Creature *v;
+  if (!e.isHit || !e.EItem2 || !e.ETarget || !e.ETarget->isCreature() ||
+      e.ETarget == e.EActor)
+    return;
+  v = (Creature*)e.ETarget;
+  n = v->ListAttacks(buf,64);
+  for (a = 0; a < n; a++) {
+    if (buf[a].AType != A_AURA || buf[a].DType != AD_FIRE)
+      continue;
+    const int16 dmg = ForcedDmgRoll(buf[a].u.a.Dmg);
+    if (dmg <= 0)
+      continue;
+    DAMAGE(v, e.EItem2, AD_FIRE, dmg, NULL, xe.EMap = e.EMap);
+    if (e.EItem2->Flags & F_DELETE)
+      return;
+  }
+}
+
 EvReturn Creature::RAttack(EventInfo &e)
 {
   int8 oldSlot;
@@ -2266,6 +2291,9 @@ SkipAttack:
        if it cannot move it to any suitable tile (i.e. missile fired and landing on magma "maze") */
     e.EItem2->PlaceNear(lx/2,ly/2); 
     if (e.EItem2->m != orig_map)
+      goto MissileDestroyed;
+    AuraBurnMissile(e);   /* inc-3hklb */
+    if (e.EItem2->Flags & F_DELETE)
       goto MissileDestroyed;
     e.EItem2->SetImage();
     e.EItem2 = e.EItem2->TryStack(e.EItem2->m,e.EItem2->x,e.EItem2->y);
@@ -4026,8 +4054,18 @@ SkipSoundAttack:
                     e2.saveDC = (int8)e2.EActor->GetPower(ta->u.a.DC);
                     e2.isHit = true; 
                     e2.isNAttack = true;
+                    e2.aDmg = 0;   /* inc-3hklb: Creature::Damage writes what the victim actually took */
                     ReThrow(EV_DAMAGE,e2);
                     ReThrow(EV_ATTACKMSG,e2);
+                    /* inc-3hklb: a fire proximity aura burns every exposed item of
+                       the creature beside it, by the damage that creature took.
+                       A swarm's ordinary fire attack is melee fire and burns
+                       nothing. Reasoned; not sent. */
+                    if (ta->DType == AD_FIRE &&
+                        (ta->AType == A_PROX || ta->AType == A_CPRX) &&
+                        e2.aDmg > 0 && e2.EVictim && e2.EVictim->isCreature() &&
+                        !e2.EVictim->isDead() && !(e2.EVictim->Flags & F_DELETE))
+                        e2.EVictim->BurnExposed(e2, e2.aDmg);
                 }
             }
         }
@@ -4139,10 +4177,26 @@ SkipSoundAttack:
                 e2.vDmg /= 2;
                 e2.strDmg += " / 2 FoI";
             } 
-            e2.isHit = true; 
+            e2.isHit = true;
+            e2.aDmg = 0;   /* inc-3hklb: Creature::Damage writes what the striker actually took */
             ReThrow(EV_DAMAGE,e2);
             ReThrow(EV_ATTACKMSG,e2);
-            break; 
+            /* inc-3hklb: a fire aura burns the weapon its striker struck with, by
+               the damage the striker took, and nothing else the striker carries.
+               An unarmed striker burns nothing; the death trigger names no
+               weapon, so it burns the wielded one. Reasoned; not sent. */
+            if (ta->DType == AD_FIRE && e2.aDmg > 0 && e.EVictim &&
+                e.EVictim->isCreature() && !e.EVictim->isDead() &&
+                !(e.EVictim->Flags & F_DELETE)) {
+                Item *wp = e.EItem;
+                if (wp && wp->isItem() && wp->Owner() == e.EVictim &&
+                    !wp->isType(T_BOW)) {
+                    DAMAGE(e.EActor, wp, AD_FIRE, e2.aDmg, NULL, xe.ownerResistApplied = true);
+                } else if (!wp && !e.isNAttack) {
+                    e.EVictim->BurnExposed(e2, e2.aDmg, Creature::BURN_WEAPON);
+                }
+            }
+            break;
         }
     case A_DEQU:
         {
@@ -5328,6 +5382,37 @@ void Creature::DoProxAttack()
             }
           }
     gSwarmTheftTarget = savedTheft;
+    /* inc-3hklb: a fire proximity aura burns every item lying on the floor in
+       the 8 squares around it, once per turn with the aura's own roll, apart
+       from the creatures beside it. Snapshot first: a destroyed container
+       spills onto the floor. Reasoned; not sent. */
+    {
+      TAttack ab[64]; hObj snap[64]; Thing *t; int na, a, n = 0, s;
+      bool fire = false;
+      na = ListAttacks(ab,64);
+      for (a = 0; a < na; a++)
+        if (ab[a].DType == AD_FIRE && (ab[a].AType == A_PROX || ab[a].AType == A_CPRX))
+          fire = true;
+      if (fire) {
+        MapIterate(m,t,i)
+          if (t->isItem() && !((Item*)t)->Owner() && t->m == m &&
+              !(t->x == x && t->y == y) && abs(t->x - x) <= 1 && abs(t->y - y) <= 1 &&
+              n < 64)
+            snap[n++] = t->myHandle;
+        for (a = 0; a < na; a++) {
+          if (ab[a].DType != AD_FIRE || (ab[a].AType != A_PROX && ab[a].AType != A_CPRX))
+            continue;
+          const int16 dmg = ForcedDmgRoll(ab[a].u.a.Dmg);
+          if (dmg <= 0)
+            continue;
+          for (s = 0; s < n; s++) {
+            if (!isValidHandle(snap[s]) || (oItem(snap[s])->Flags & F_DELETE))
+              continue;
+            DAMAGE(this, oItem(snap[s]), AD_FIRE, dmg, NULL, (void)0);
+          }
+        }
+      }
+    }
   }
 
 EvReturn Creature::HandleNegate(EventInfo &e)

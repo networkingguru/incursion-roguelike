@@ -502,8 +502,20 @@ bool Magic::isTarget(EventInfo &_e, Thing *t) {
       }
     /* else if (t->Type == T_DOOR) return true; */ 
     else if (t->isItem() || t->isFeature()) {
-      if (!te->HasFlag(EF_AFFECTS_ITEMS))
+      if (!te->HasFlag(EF_AFFECTS_ITEMS)) {
+        /* inc-3hklb: area fire burns an item lying on the map, with no save
+           and without asking the effect's EV_ISTARGET. A carried item is
+           reached through its owner. Reasoned; not sent. */
+        if (t->isItem() && t->m && !((Item*)t)->Owner() &&
+            e.EMagic->eval == EA_BLAST &&
+            ((e.MM & MM_TRANSMUTE) ? e.DType : e.EMagic->xval) == AD_FIRE &&
+            (e.EMagic->aval == AR_BALL || e.EMagic->aval == AR_BURST ||
+             e.EMagic->aval == AR_CONE || e.EMagic->aval == AR_BEAM ||
+             e.EMagic->aval == AR_BREATH || e.EMagic->aval == AR_GLOBE ||
+             e.EMagic->aval == AR_BOLT || e.EMagic->aval == AR_RAY))
+          return true;
         return false;
+      }
       switch (te->Event(e,e.eID,EV_ISTARGET)) {
           case CAN_CAST_IT: 
           case SHOULD_CAST_IT:
@@ -4716,6 +4728,14 @@ EvReturn Magic::ABallBeamBolt(EventInfo &e)
     }
     if (!m.InBounds(cx/2,cy/2))
       break;
+
+    /* inc-3hklb: fire that travels burns the unowned items lying on each square
+       it enters, as a ball burns those in its area. The same fire-only test as
+       Magic::isTarget; every other element collects none. Reasoned; not sent. */
+    if (e.DType == AD_FIRE && e.EMagic && e.EMagic->eval == EA_BLAST && !isBall)
+      for (Thing *ft2=m.FirstAt(cx/2,cy/2);ft2;ft2=m.NextAt(cx/2,cy/2))
+        if (ft2->isItem() && !((Item*)ft2)->Owner())
+          { ADD_TARGET(ft2); }
 
     if (lofActive) {
       /* One roll for the whole shot (inc-55jl item 5): the first candidate

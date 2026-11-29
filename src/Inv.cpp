@@ -2080,3 +2080,38 @@ bool LootIsThiefOf(Creature *victim, Creature *actor)
 
     return thief;
   }
+
+
+/* inc-3hklb: the items a creature exposes to fire. Snapshot them first: a pack
+   that burns up spills its contents and changes the inventory. A slot counts
+   when the creature's body has it (the AD_RUST loop's test, src/Fight.cpp). */
+void Creature::BurnExposed(EventInfo &src, int16 dmg, int8 which)
+{
+  hObj snap[SL_LAST]; int n = 0, s;
+  Item *it;
+  if (dmg <= 0)
+    return;
+  for (it = FirstInv(); it; it = NextInv()) {
+    if (it->GetParent() != this)
+      continue;
+    for (s = 1; s < SL_LAST; s++) {
+      if (it != EInSlot(s) || !TMON(mID)->HasSlot(s))
+        continue;
+      if (which == BURN_WEAPON && s != SL_WEAPON)
+        continue;
+      if (which == BURN_BOOTS && s != SL_BOOTS)
+        continue;
+      if (n < SL_LAST)
+        snap[n++] = it->myHandle;
+      break;
+    }
+  }
+  for (s = 0; s < n; s++) {
+    if (!isValidHandle(snap[s]))
+      continue;
+    it = oItem(snap[s]);
+    if (it->Flags & F_DELETE)
+      continue;
+    DAMAGE(src.EActor, it, AD_FIRE, dmg, NULL, xe.ownerResistApplied = true);
+  }
+}

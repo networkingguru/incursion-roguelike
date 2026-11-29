@@ -117,6 +117,7 @@ EvReturn Magic::Vision(EventInfo &e)
 EvReturn Magic::Blast(EventInfo &e)
 {
   String bdesc, msg, *pstr; uint8 save_type;
+  bool blastSaved = false;   /* inc-3hklb: this victim made its saving throw */
   uint8 i; bool noadj = false;
   const char *verb1, *verb2; bool plural = false;
   uint8 num_missles; int16 tdtype; 
@@ -206,6 +207,7 @@ SkipWeather:
 
     if (e.EVictim->SavingThrow(save_type,e.saveDC)) {
       e.Resist = true;
+      blastSaved = true;
       if (e.EVictim->AbilityLevel(CA_EVASION) && save_type == REF &&
           e.EVictim->ArmourType() <= WG_LARMOUR)
       {
@@ -273,6 +275,7 @@ SkipSave:
       }
       e.saveDC = i;
       e.DType = (int8)tdtype; 
+      e.aDmg = 0;   /* inc-3hklb: Creature::Damage writes what the victim actually took */
       ReThrow(EV_DAMAGE,e); 
 /*      ThrowDmg(EV_DAMAGE,e.DType,e.vDmg,NULL,
           e.EActor, e.EVictim, e.EItem, e.EItem2); */
@@ -393,7 +396,15 @@ SkipSave:
   }
 SkipMessage:
 
-  if (save_type != NOSAVE && !e.Resist && e.EVictim->isCreature())
+  /* inc-3hklb: area fire that its victim failed to save against burns every
+     exposed item by the damage the victim took (e.aDmg, set by
+     Creature::Damage after its resistance). Reasoned; not sent. */
+  if (e.DType == AD_FIRE) {
+    if (e.EVictim->isCreature() && !blastSaved && !incor &&
+        !(e.EVictim->Flags & F_DELETE) && !e.EVictim->isDead() && e.aDmg > 0)
+      e.EVictim->BurnExposed(e, e.aDmg);
+  }
+  else if (save_type != NOSAVE && !e.Resist && e.EVictim->isCreature())
     if (!e.eID || (!random(2) && !(TEFF(e.eID)->ef.aval & Q_EQU)))
     {
       Item *it = NULL; int16 c;
@@ -1733,9 +1744,56 @@ EvReturn Magic::Terraform(EventInfo &e, bool squareGiven)
     return DONE;
   }
 
+/* inc-3hklb: every item lying on a square of fire terrain that declares
+   BURN_EXPOSED burns by the terrain's fire roll, once per turn, hardness
+   applying. UpdateTerra calls it from the once-a-turn tick, which already walks
+   every Thing for EV_TURN, so this adds one more pass over Things and a
+   terrain test (TF_WARN first) only for an item the map holds. A destroyed
+   container spills onto the floor, so the items are snapshotted first.
+   ponytail: at most 128 burning items per turn; the rest burn next turn.
+   Reasoned; not sent. */
+void Map::BurnFloorItems()
+  {
+    hObj snap[128]; int16 n = 0, s, i;
+    Thing *t; rID tr;
+    for (i = 0; Things[i] && n < 128; i++) {
+      t = oThing(Things[i]);
+      if (!t || !t->isItem() || ((Item*)t)->Owner() || t->m != this)
+        continue;
+      tr = TerrainAt(t->x, t->y);
+      if (!TTER(tr)->HasFlag(TF_WARN) || !RES(tr)->GetConst(BURN_EXPOSED))
+        continue;
+      snap[n++] = t->myHandle;
+    }
+    for (s = 0; s != n; s++) {
+      Item *it; int16 dmg;
+      if (!isValidHandle(snap[s]))
+        continue;
+      it = oItem(snap[s]);
+      if ((it->Flags & F_DELETE) || it->m != this)
+        continue;
+      tr = TerrainAt(it->x, it->y);
+      if (RES(tr)->GetConst(WARN_DMG_FROM_MAP))
+        dmg = GetTerraDmg(it->x, it->y);
+      else {
+        Dice d;
+        d.Set((int16)RES(tr)->GetConst(WARN_DMG_NUM),
+              (int16)RES(tr)->GetConst(WARN_DMG_SIDES),
+              (int16)RES(tr)->GetConst(WARN_DMG_BONUS));
+        dmg = d.Roll();
+      }
+      if (dmg <= 0)
+        continue;
+      /* the caster of a curtain is the actor; brimstone and magma have none */
+      Creature *by = GetTerraCreator(it->x, it->y);
+      DAMAGE(by, it, AD_FIRE, dmg, NULL, (void)0);
+    }
+  }
+
 void Map::UpdateTerra()
   {
     int16 i;
+    BurnFloorItems();   /* inc-3hklb */
     RestartTerra:
     for(i=0;i!=TerraList.Total();i++) {
       if (TerraList[i]->Duration == 1)

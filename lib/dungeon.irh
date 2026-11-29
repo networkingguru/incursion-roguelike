@@ -2111,7 +2111,8 @@ Terrain "magma"
          save -- this terrain's risk is the damage alone. */
       * WARN_DMG_NUM 6,
       * WARN_DMG_SIDES 6,
-      * WARN_DMG_TYPE AD_FIRE;
+      * WARN_DMG_TYPE AD_FIRE,
+      * BURN_EXPOSED 2;
     Desc: "Magma deals 6d6 points of fire damage to your or your mount
     as you cross it, land on it or jump out of it."; 
     hObj mount;
@@ -2206,7 +2207,8 @@ Terrain "brimstone"
          the warning note reports the same roll magma's note does. */
       * WARN_DMG_NUM 1,
       * WARN_DMG_SIDES 6,
-      * WARN_DMG_TYPE AD_FIRE;
+      * WARN_DMG_TYPE AD_FIRE,
+      * BURN_EXPOSED 1;
     Desc: "Brimstone deals 1d6 points of fire damage to your or your mount
     as you cross it, land on it or jump out of it."; 
     hObj mount;

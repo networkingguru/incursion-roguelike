@@ -514,6 +514,7 @@ class Map: public Object
     void RemoveTerra(int16 key);
     void RemoveTerraXY(int16 x,int16 y,rID xID=0);
     void UpdateTerra();
+    void BurnFloorItems();   /* inc-3hklb: fire terrain burns the items lying on it */
     void WriteTerra(int16 x,int16 y,rID tID);
 
     void MakeNoiseXY(int16 x, int16 y, int16 radius); 
