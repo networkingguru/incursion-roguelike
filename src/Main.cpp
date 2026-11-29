@@ -570,6 +570,10 @@ void Game::Play() {
        WeaponLightProbe (src/WeaponLightProbe.cpp). */
     extern void WeaponLightProbe(Player *pl);
     WeaponLightProbe(pp);
+    /* inc-0hdyu: off unless INCURSION_CONE_LIGHT_PROBE is set. See
+       ConeLightProbe (src/ConeLightProbe.cpp). */
+    extern void ConeLightProbe(Player *pl);
+    ConeLightProbe(pp);
     /* inc-jw0hw: off unless INCURSION_EFFECT_REEL is set. See
        EffectReelProbe (src/EffectReelProbe.cpp). */
     extern void EffectReelProbe(Player *pl);

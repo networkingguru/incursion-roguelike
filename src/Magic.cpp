@@ -7654,6 +7654,10 @@ HasComponent:
     }
 ContinueCasting:
 
+    /* inc-0hdyu: an aimed spell turns the light cone toward its target. */
+    if (e.ETarget) FaceThing(e.ETarget);
+    else if (e.isLoc) FaceSquare(e.EXVal, e.EYVal);
+
     if (e.MM && e.EActor->HasSkill(SK_METAMAGIC)) {
         fc = MMFeatLevels(e.MM);
         /* Since we're reducing skill inflation, let's make this a

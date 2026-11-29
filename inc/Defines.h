@@ -649,7 +649,7 @@ typedef signed int        hObj;
 #define NOT_PROF_HIT_PENALTY 4   /* inc-1xr3: Values.cpp and the Create.cpp weapon prompt */
 #define NOT_PROF_SPD_PENALTY 10
 // end no-family
-// family: item_flag stored ordinal u16
+// family: item_flag stored ordinal u16 sentinel IT_LAST
 #define WT_STR1              36
 #define WT_STR2              37
 #define WT_STR3              38
@@ -667,7 +667,8 @@ typedef signed int        hObj;
                                  * I'll save that for later */
 #define WT_MOUNTED_ONLY      48 /* massive lances cannot be used unless
                                  * you are mounted or you are really big */
-#define IT_LAST              49
+#define IT_CONE              49 /* a light source that lights a 45-degree cone in its carrier's facing */
+#define IT_LAST              50
 // end family: item_flag
 // family: save_type stored ordinal i16
 

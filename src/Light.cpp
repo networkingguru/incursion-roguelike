@@ -10,6 +10,7 @@
 #include <math.h>
 #include <vector>
 #include <stdlib.h>
+#include <unistd.h>
 #include <string.h>
 
 #include "Incursion.h"
@@ -61,6 +62,7 @@ struct LightSource {
   int32 first, count;          /* slice of Foot[] */
   int8 rdx, rdy;               /* reflected source only: the hemisphere it lights,
                                   toward the light that lit it; 0,0 = all round */
+  int8 fdx, fdy;               /* IT_CONE source only: the carrier's facing; 0,0 = all round. inc-0hdyu */
   int32 fid;                   /* LK_FLASH: index into Flashes; LK_LIMN: into LimnCells */
 };
 
@@ -503,14 +505,64 @@ static bool FilterAlong(Map *m, int16 sx, int16 sy, int16 tx, int16 ty,
 /* Inverse square, softened at the source so the centre cell does not
    diverge. Absolute in d, so a source's radius no longer sets how
    bright it is. */
-static float RawFall(int16 d) {
-  float k = LIGHT_SOFTEN;
+static float RawFall(int16 d, float k = LIGHT_SOFTEN) {
   return k * k / (k * k + (float)d * (float)d);
+}
+
+// no-family
+/* inc-0hdyu: a cone beam is half as bright at its far end as at the source (provisional, until playtest). */
+static const float CONE_FAR_FRACTION = 0.5f;
+/* inc-0hdyu: a cone source also lights a round side glow of this radius (a torch's radius is 4). */
+static const int16 CONE_GLOW_RADIUS = 2;
+// end no-family
+
+bool ConeHolds(int32 sx, int32 sy, int32 fdx, int32 fdy) {
+  const int32 dot = sx * fdx + sy * fdy;
+  return dot > 0 &&
+         10000 * dot * dot >= 8536 * (sx * sx + sy * sy) * (fdx * fdx + fdy * fdy);
+}
+
+/* The eight cones tile the circle (tan 22.5 is irrational), so exactly one holds
+   any nonzero integer offset. */
+Dir ConeFacing(int32 sx, int32 sy) {
+  if (!sx && !sy) return CENTER;
+  for (int d = 0; d <= LAST_DIR; d++)
+    if (ConeHolds(sx, sy, DirX[d], DirY[d])) return (Dir)d;
+  return CENTER;
+}
+
+/* inc-0hdyu: INCURSION_CONE_FACING_PROBE self-test; prints the FAIL line and exits 1 on a failure. */
+static void ConeFacingProbe() {
+  static bool done = false;
+  if (done || !getenv("INCURSION_CONE_FACING_PROBE")) return;
+  done = true;
+  struct { int x, y; Dir d; } k[] = {
+    { 5, 1, EAST }, { 2, 1, SOUTHEAST }, { 1, 2, SOUTHEAST }, { 3, 0, EAST },
+    { -4, -1, WEST }, { 0, -7, NORTH }, { 1, 1, SOUTHEAST } };
+  for (size_t i = 0; i < sizeof k / sizeof k[0]; i++)
+    if (ConeFacing(k[i].x, k[i].y) != k[i].d) {
+      fprintf(stderr, "CONE_FACING_PROBE FAIL (%d,%d) -> %d, want %d\n", k[i].x, k[i].y,
+              (int)ConeFacing(k[i].x, k[i].y), (int)k[i].d);
+      fflush(stderr); _exit(1);
+    }
+  for (int y = -12; y <= 12; y++)
+    for (int x = -12; x <= 12; x++) {
+      if (!x && !y) continue;
+      int n = 0;
+      for (int d = 0; d <= LAST_DIR; d++) n += ConeHolds(x, y, DirX[d], DirY[d]);
+      if (n != 1) {
+        fprintf(stderr, "CONE_FACING_PROBE FAIL (%d,%d) in %d cones\n", x, y, n);
+        fflush(stderr); _exit(1);
+      }
+    }
+  fprintf(stderr, "CONE_FACING_PROBE PASS\n");
 }
 
 static void CastFootprint(Map *m, LightSource &s) {
   s.first = nFoot;
+  const bool cone = (s.fdx || s.fdy);
   float edge = RawFall(s.r + 1);
+  float glowEdge = RawFall(CONE_GLOW_RADIUS + 1);
   for (int16 y = s.y - s.r; y <= s.y + s.r; y++)
     for (int16 x = s.x - s.r; x <= s.x + s.r; x++) {
       if (!m->InBounds(x, y)) continue;
@@ -523,9 +575,22 @@ static void CastFootprint(Map *m, LightSource &s) {
       if ((s.rdx || s.rdy) &&
           (int32)(x - s.x) * s.rdx + (int32)(y - s.y) * s.rdy < 0)
         continue;
+      /* inc-0hdyu: a cone source lights the 45-degree cone about its facing: the
+         angle to the square is within 22.5 degrees, cos^2 = 0.8536. The source's
+         own square is always lit. Integer math only. */
+      float w;
+      if (cone) {
+        const bool own = (x == s.x && y == s.y);
+        if (own || ConeHolds(x - s.x, y - s.y, s.fdx, s.fdy)) {
+          const float f = (float)d / (float)s.r;
+          w = (1.0f - CONE_FAR_FRACTION * f * f) * s.gain;
+        } else if (d <= CONE_GLOW_RADIUS) {
+          w = (RawFall(d) - glowEdge) / (1.0f - glowEdge) * s.gain;
+        } else continue;
+      } else
       /* Window the curve so it reaches exactly zero at the cutoff: a hard
          edge on an inverse square would leave a visible seam. */
-      float w = (RawFall(d) - edge) / (1.0f - edge) * s.gain;
+      w = (RawFall(d) - edge) / (1.0f - edge) * s.gain;
       if (w <= 0.0f) continue;
       if (!Reaches(m, s.x, s.y, x, y)) continue;
       LightRGB filter;
@@ -677,6 +742,16 @@ bool LightMissileOf(Item *missile, Item *launcher, int16 &col, LightRGB &rgb) {
 }
 
 /* A held weapon's source: the torch row's fire flicker, or the glow row held steady, in the weapon's own color. */
+/* inc-0hdyu: the source just added turns into a cone when its item is IT_CONE and
+   its carrier has a facing. coneSig changes whenever a cone's facing does. */
+static uint32 coneSig = 0;
+static void MakeCone(Creature *c, Item *it) {
+  if (!it || !it->HasIFlag(IT_CONE) || c->Facing < 0 || c->Facing > LAST_DIR) return;
+  LightSource &s = Src[nSrc - 1];
+  s.fdx = DirX[c->Facing]; s.fdy = DirY[c->Facing];
+  coneSig = coneSig * 31 + (uint32)(nSrc * 16 + c->Facing + 1);
+}
+
 static void AddHeldSource(Creature *c, const HeldLight &h) {
   AddSource(c->x, c->y, h.r, h.fire ? LK_TORCH : LK_GLOW, h.c);
   LightSource &s = Src[nSrc - 1];
@@ -697,11 +772,12 @@ static void ScanCreatures(Map *m) {
     if (li && li->GetLightRange() > 0) {
       const int16 r = li->GetLightRange() + (int16)c->AbilityLevel(CA_LOWLIGHT);
       AddSource(c->x, c->y, r, li->GetLightRange() <= 4 ? LK_TORCH : LK_LANTERN, GlyphColour(li->Image));
+      MakeCone(c, li);
     }
     Item *w1 = c->InSlot(SL_WEAPON), *w2 = c->InSlot(SL_READY);
     HeldLight h;
-    if (HeldLightOf(c, w1, h)) AddHeldSource(c, h);
-    if (w2 != w1 && HeldLightOf(c, w2, h)) AddHeldSource(c, h);
+    if (HeldLightOf(c, w1, h)) { AddHeldSource(c, h); MakeCone(c, w1); }
+    if (w2 != w1 && HeldLightOf(c, w2, h)) { AddHeldSource(c, h); MakeCone(c, w2); }
     if (nSrc == before)   /* a range nothing above explains keeps the old single glow */
       AddSource(c->x, c->y, c->LightRange, LK_GLOW, KindTable[LK_GLOW].c);
   }
@@ -1113,8 +1189,11 @@ static void ProbeDump(Map *m, Player *p);
 static std::vector<uint8> PrevLit;
 static Map *PrevLitMap = NULL;
 
+static uint32 PrevConeSig = 0;
+
 static bool LitSetChanged(Map *m) {
   bool changed = (PrevLitMap != m) || (PrevLit.size() != (size_t)lmCells);
+  if (coneSig != PrevConeSig) { PrevConeSig = coneSig; changed = true; }   /* inc-0hdyu: a cone carrier turned */
   if (changed) PrevLit.assign(lmCells, 0);
   for (int16 y = 0; y < lmH; y++)
     for (int16 x = 0; x < lmW; x++) {
@@ -1129,8 +1208,9 @@ static bool LitSetChanged(Map *m) {
 bool LightRebuild(Map *m, Player *p) {
   if (!m || !p) { lmMap = NULL; lmLegacy = true; nSrc = 0; nFoot = 0; PrevLitMap = NULL; return false; }
   EnsureCells(m);
+  ConeFacingProbe();
   lmLegacy = LightMode(p) == LIGHT_LEGACY;
-  lmMap = m; nSrc = 0; nFoot = 0; anyFlicker = false;
+  lmMap = m; nSrc = 0; nFoot = 0; anyFlicker = false; coneSig = 0;
   ScanCreatures(m);
   ScanFields(m, p);
   ScanLimn(m);
@@ -1628,4 +1708,41 @@ static void ProbeDump(Map *m, Player *p) {
     (int)p->LightRange, m->At(p->x, p->y).Bright ? 1 : 0,
     (int)SrcLit[(int32)p->y * lmW + p->x], LightBrightAt(p->x, p->y) ? 1 : 0);
   fflush(fp);
+}
+
+/* inc-0hdyu: INCURSION_CONE_LIGHT_PROBE (src/ConeLightProbe.cpp) reads one source's footprint.
+   Finds the source standing on (cx,cy), the cone one when there is one, and writes (2r+1)^2 grid
+   characters, row by row: 'L' in the footprint, '.' in range and reached by the line of light but
+   not lit, 'x' in range and not reached, ' ' out of range. bright gets one byte per cell: the footprint weight
+   the engine adds (0-255), 0 outside the footprint. nAtCarrier counts the sources there. */
+bool LightSourceReport(Map *m, int16 cx, int16 cy, int *nAtCarrier, int16 *r, LightRGB *c,
+                       int *fdx, int *fdy, char *grid, int cap, uint8 *bright) {
+  int pick = -1;
+  *nAtCarrier = 0;
+  for (int32 i = 0; i < nSrc; i++) {
+    const LightSource &s = Src[i];
+    if (s.kind == LK_FLASH || s.kind == LK_AURA || s.x != cx || s.y != cy) continue;
+    ++*nAtCarrier;
+    if (pick < 0 || ((s.fdx || s.fdy) && !(Src[pick].fdx || Src[pick].fdy))) pick = i;
+  }
+  if (pick < 0) return false;
+  const LightSource &s = Src[pick];
+  const int w = 2 * s.r + 1;
+  if (w * w + 1 > cap) return false;
+  *r = s.r; *c = s.c; *fdx = s.fdx; *fdy = s.fdy;
+  int n = 0;
+  for (int16 y = cy - s.r; y <= cy + s.r; y++)
+    for (int16 x = cx - s.r; x <= cx + s.r; x++) {
+      char ch = ' ';
+      uint8 b = 0;
+      if (m->InBounds(x, y) && dist(x, y, cx, cy) <= s.r) {
+        ch = Reaches(m, cx, cy, x, y) ? '.' : 'x';
+        for (int32 k = s.first; k < s.first + s.count; k++)
+          if (Foot[k].idx == (int32)y * lmW + x) { ch = 'L'; b = Foot[k].w; break; }
+      }
+      bright[n] = b;
+      grid[n++] = ch;
+    }
+  grid[n] = 0;
+  return true;
 }

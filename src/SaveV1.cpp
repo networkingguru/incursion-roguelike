@@ -4516,6 +4516,7 @@ bool Registry::V1RunSchemaTest(const char *outDir)
         for (i = 0; i != ATTR_LAST; i++)
           mon->Attr[i] = (int16)(700 + i);
         mon->LastMoveDir = (Dir)5;
+        mon->Facing = (Dir)3;
         mon->AoO = 67;
         mon->FFCount = 68;
         mon->HideVal = 69;
@@ -4618,6 +4619,7 @@ bool Registry::V1RunSchemaTest(const char *outDir)
                 if (a->Attr[i] != b->Attr[i])
                   v1Mismatch(0, "Attr[i]", (long)a->Attr[i], (long)b->Attr[i]);
               V1CMP(0, LastMoveDir);
+              V1CMP(0, Facing);
               V1CMP(0, AoO);
               V1CMP(0, FFCount);
               V1CMP(0, HideVal);

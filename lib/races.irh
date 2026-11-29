@@ -586,7 +586,7 @@ Race "Gnome;race"
       smell, and can track enemies by smell and locate them when they are
       within 20 feet (2 squares).
       __*_<7>Starting Equipment<2> -- Gnomes start with a gnomish backpack,
-      a brass lantern, food rations, two random wands, a crossbow (a cranquin
+      a bullseye lantern, food rations, two random wands, a crossbow (a cranquin
       for warriors and rangers, otherwise an arbalest) and bolts if they are
       proficient with such, and a pickaxe. Gnomes proficient with long blades 
       and with a Strength of 15 or higher also begin with a mercurial 
@@ -639,7 +639,7 @@ Race "Gnome;race"
         $"cranquin" 
       else if (EActor->WepSkill($"arbalest") != WS_NOT_PROF)
         $"arbalest",
-      1d1 $"brass lantern", // gnomes love gadgets and tinkering 
+      1d1 $"bullseye lantern", // gnomes love gadgets and tinkering 
       $"pickaxe";
     On Event EV_ADVANCE {
       if (EActor->LevelAs($"warrior") || EActor->LevelAs($"ranger"))

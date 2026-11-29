@@ -1,0 +1,30 @@
+/* Resources landed by bead inc-0hdyu. Included from lib/landed.irc. */
+
+/* APPEND-ONLY (see the notes above and docs/SAVE-SCHEMA-SPEC.md): new
+   resources go HERE, at the end of parse order, never in the middle of an
+   existing list. The bullseye lantern is a brass lantern whose light is a
+   45-degree cone (IT_CONE), the gnome starting lantern. inc-0hdyu. Its
+   stats are a hand-copy of "brass lantern" in lib/mundane.irh. */
+Item "bullseye lantern" : T_LIGHT
+  { Image: bright yellow '{';
+    Mat: MAT_COPPER; Weight: 20; hp: 20;
+    Light Range: 12; Lifespan: 18000;
+    Flags: WT_RACIAL, IT_CONE;
+    On Event EV_POUR, EV_APPLY {
+      hObj h;
+      if (GetHandle(ETarget) && GetHandle(EItem))
+        if (ETarget->isType(T_ITEM) && EItem->isType(T_ITEM))
+          if (EItem->ieID == $"flask of oil" && EItem->isKnown(KN_MAGIC))
+            if (ETarget->iID == $"bullseye lantern")
+              {
+                ETarget->Age = 18000;
+                DPrint(e,"You refill your lantern.",
+                         "The <EActor> refills his lantern.");
+                h = EItem->TakeOne();
+                h->Remove(true);
+                return DONE;
+              }
+      return NOTHING;
+      };
+    Cost: 2000 GOLD;
+  }

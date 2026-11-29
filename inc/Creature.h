@@ -306,6 +306,7 @@ class Creature: public Thing, public Magic
       /* Dir is `typedef signed char` (inc/Defines.h:55), so it is one byte
          and needs no staging temporary. */
       FIELD_I8 ("LastMoveDir", LastMoveDir);
+      FIELD_I8 ("Facing", Facing); /* inc-0hdyu: last move or attack direction; CENTER = none */
       FIELD_I8 ("AoO", AoO);
       FIELD_I8 ("FFCount", FFCount);
       FIELD_I16("QuietTurns", QuietTurns); /* inc-jahch */
@@ -353,6 +354,9 @@ class Creature: public Thing, public Magic
          inc-30ps phase 1. */
       int16  TouchDef;
       Dir LastMoveDir;
+      Dir Facing; /* inc-0hdyu: set by a move or an attack; the light cone reads it */
+      void FaceThing(Thing *t);              /* src/Creature.cpp: nearest of 8 to the true bearing */
+      void FaceSquare(int16 tx, int16 ty);
       int8 AoO, FFCount, HideVal;
       int16 QuietTurns; /* inc-jahch: quiet turns toward the next waiting fatigue point */
 	    int16 StateFlags; int8 AttrDeath;

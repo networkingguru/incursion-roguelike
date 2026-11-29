@@ -333,6 +333,7 @@ TextVal IT_CONSTNAMES[] = {
 { IT_PLURAL, "IT_PLURAL" },
 { IT_MAGICAL, "IT_MAGICAL" },
 { IT_ROPE, "IT_ROPE" },
+{ IT_CONE, "IT_CONE" },
 { IT_LAST, "IT_LAST" },
  { NULL, 0 } };
 

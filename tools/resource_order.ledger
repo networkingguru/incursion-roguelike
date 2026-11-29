@@ -813,6 +813,7 @@ E	0	1	259	copper piece
 E	0	1	260	electrum piece
 E	0	1	261	small glass vial
 E	0	1	262	warhammer;thrown
+E	0	1	263	bullseye lantern
 A	0	2	Feature
 E	0	2	0	dangling rope
 E	0	2	1	portal;rope trick

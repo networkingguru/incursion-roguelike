@@ -33,6 +33,13 @@ bool LightMissileOf(Item *missile, Item *launcher, int16 &col, LightRGB &rgb);
    set of cells LightLitAt calls lit changed since the last rebuild (always false
    in legacy mode), so the caller knows sight is stale. inc-znk1w */
 bool LightRebuild(Map *m, Player *p);
+/* inc-0hdyu: the cone predicate (offset in the 45-degree cone about facing vector
+   fdx,fdy) and the 8-way direction whose cone holds an offset; CENTER for 0,0. */
+bool ConeHolds(int32 sx, int32 sy, int32 fdx, int32 fdy);
+Dir ConeFacing(int32 sx, int32 sy);
+/* inc-0hdyu: one source's footprint as a grid, for src/ConeLightProbe.cpp; see Light.cpp. */
+bool LightSourceReport(Map *m, int16 cx, int16 cy, int *nAtCarrier, int16 *r, LightRGB *c,
+                       int *fdx, int *fdy, char *grid, int cap, uint8 *bright);
 /* inc-znk1w: INCURSION_VIS_PROBE log of sight against the light map; see Light.cpp. */
 void LightVisProbe(Map *m, Player *p);
 
