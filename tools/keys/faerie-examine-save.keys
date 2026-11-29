@@ -1,0 +1,20 @@
+# bead inc-8vrs8: the player's own save (Tesserath, written by the inc-pu6v epic
+# build). Open the inventory, dump the list, select pack row 03 (the Potion of
+# Faerie in the player's screenshot), press x, dump. Then a control potion.
+@dump:arrival
+SPACE
+@dump:after-space
+i
+@dump:list
+0
+3
+@dump:row03-selected
+x
+@dump:row03-examine
+ESC
+0
+4                         # control: row 04, 2 Potions of Elemental Resistance
+x
+@dump:row04-examine
+ESC
+@quit
