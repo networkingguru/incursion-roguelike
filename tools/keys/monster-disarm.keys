@@ -1,0 +1,6 @@
+# inc-procw, for tools/check_monster_disarm.sh. INCURSION_MONSTER_DISARM_PROBE=1
+# runs every case before the first key; the keys only dismiss --more-- prompts,
+# then pass one turn so the session counts as gameplay.
+SPACE*60
+s
+s

@@ -1,0 +1,36 @@
+# bead inc-8vrs8: examine (x) an item whose glyph is BLACK, and a potion as control.
+# Run by tools/check_black_glyph_examine.sh on the frozen kobold-rogue-seed1.
+# "spellbook [Shadowcraft]" has a fixed `Image: black GLYPH_BOOK` (lib/sp_books.irh),
+# so it is black on every seed (a black potion flavor is a per-game roll).
+# Item Acquisition: the glyph row walks RIGHT*7 to the book category (ItemGlyphs,
+# src/Tables.cpp:320). The item lands in the In-the-Air slot and opens the
+# inventory manager; x there examines it (src/Managers.cpp:951). ESC closes it.
+@while "more --" SPACE
+w
+y
+@choose "Item Acquisition"
+RIGHT*7
+@until "Shadowcraft" DOWN
+@expect "Shadowcraft"
+DOWN
+ENTER
+@dump:black-manager
+x
+@dump:black-examine
+ESC
+s
+ESC
+
+w
+@choose "Item Acquisition"
+@until "Potion of Light" DOWN
+@expect "Potion of Light"
+DOWN
+ENTER
+@dump:potion-manager
+x
+@dump:potion-examine
+ESC
+s
+ESC
+@quit

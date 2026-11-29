@@ -603,7 +603,8 @@ def run_move(root, ref, dry, use_compiler=True, out=print):
     if not moves:
         return 0
     base, tree, problems, retired, _kept = csv.measure(ref, root, use_compiler)
-    msgs, _n = csv.compare(base, tree, problems, retired)
+    split = csv.merge_base_names(ref, root)
+    msgs, _n = csv.compare(base, tree, problems, retired, split)
     if msgs:
         out("move_branch_values: check_stored_values still fails after the moves:")
         for m in msgs:
@@ -650,7 +651,8 @@ def selftest():
 
     def check(d, ref="master"):
         base, tree, problems, retired, _k = csv.measure(ref, d, False)
-        return csv.compare(base, tree, problems, retired)[0]
+        split = csv.merge_base_names(ref, d)
+        return csv.compare(base, tree, problems, retired, split)[0]
 
     def case(label, base, tree, retired="", want=None, code=0, grep=(), dry=False, dups=False):
         print("case: " + label)
@@ -686,6 +688,25 @@ def selftest():
 
     try:
         b = fam("stati", "#define A_X 1\n#define A_Y 2\n")
+        # inc-tslue: the re-check must use the merge-base exemption (rule 2).
+        print("case: a master name added after the split is not 'gone from the tree'")
+        d, defs = mkrepo(b, fam("stati", "#define A_X 1\n#define A_Y 2\n#define A_Z 3\n"))
+        g(d, "checkout", "-q", "master")
+        with open(defs, "w") as f:
+            f.write(fam("stati", "#define A_X 1\n#define A_Y 2\n#define A_N 3\n"))
+        g(d, "commit", "-qam", "master adds A_N")
+        g(d, "checkout", "-q", "feat")
+        out = []
+        c = run_move(d, "master", False, False, out.append)
+        assert c == 0, (c, out)
+        assert read(defs) == fam("stati", "#define A_X 1\n#define A_Y 2\n#define A_Z 4\n"), read(defs)
+        print("  GREEN " + out[0])
+        print("case: a master name the merge base holds, deleted on the branch, is still refused")
+        d, defs = mkrepo(b, fam("stati", "#define A_X 1\n#define A_Z 2\n"))
+        out = []
+        c = run_move(d, "master", False, False, out.append)
+        assert c == 1 and any("A_Y" in m and "gone from the tree" in m for m in out), (c, out)
+        print("  GREEN refused: " + out[-1][:110])
         case("ordinal collision cleared, base untouched", b,
              fam("stati", "#define A_X 1\n#define A_Y 2\n#define A_Z 2 /* x */\n"),
              want=fam("stati", "#define A_X 1\n#define A_Y 2\n#define A_Z 3 /* x */\n"),

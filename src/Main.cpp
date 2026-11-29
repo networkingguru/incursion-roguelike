@@ -409,6 +409,11 @@ void Game::Play() {
     extern void NecrHealProbe(Player *pl);
     NecrHealProbe(pp);
 
+    /* inc-procw: off unless INCURSION_MONSTER_DISARM_PROBE is set; see
+       src/MonsterDisarmProbe.cpp and tools/check_monster_disarm.sh. */
+    extern void MonsterDisarmProbe(Player *pl);
+    MonsterDisarmProbe(pp);
+
     /* inc-s1m5: opt-in reproduction only; see tools/check_belt_potion_stack.sh. */
     extern void BeltPotionProbe(Player *pl);
     BeltPotionProbe(pp);
