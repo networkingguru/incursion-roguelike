@@ -1199,8 +1199,13 @@ SkipShifting:
           disChance += 20;
         if (HasFeat(FT_MASTER_DISARM))
           disChance += disChance + 30; 
-        if (random(100) < disChance)
-          AddAct(ACT_DISARM,P_HIGH,mtarg);
+        /* upstream: a handless or mindless monster must not plan a disarm;
+           the guard was never written, same on Win32. Observed, inc-procw
+           (tools/check_monster_disarm.sh), not sent. INCURSION_DISARM_FORCE
+           is the probe's switch for the roll. */
+        if (!HasMFlag(M_NOHANDS) && !HasMFlag(M_MINDLESS))
+          if (getenv("INCURSION_DISARM_FORCE") || (random(100) < disChance))
+            AddAct(ACT_DISARM,P_HIGH,mtarg);
 
         /* upstream: a monster with FT_GREAT_BLOW never used the A_GREA
            maneuver, so the feat listed on Murgash and the malebranche did
