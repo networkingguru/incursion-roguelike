@@ -382,18 +382,26 @@ void FireItemsProbe(Player *p) {
     {
         const char *name[5] = { "resist_none", "resist_flagged", "resist_innate", "resist_both", "resist_immune" };
         for (int c = 0; c < 5; ++c) {
-            if (!Dress(p, pack, armor, weapon, scroll, 1, true, &inPack)) {
-                Error("FIRE_ITEMS INCONCLUSIVE dress resist"); goto Done;
+            /* A resisted hit of 20 or less can be absorbed whole by the engine's
+               AbsorbTable roll, so the player takes nothing. Each case but the immune
+               one redresses and recasts until the player takes damage (up to 40 tries). */
+            const int maxTries = c == 4 ? 1 : 40;
+            int tries = 0;
+            for (; tries < maxTries; ++tries) {
+                if (!Dress(p, pack, armor, weapon, scroll, 1, true, &inPack)) {
+                    Error("FIRE_ITEMS INCONCLUSIVE dress resist"); goto Done;
+                }
+                p->RemoveStati(RESIST);
+                p->RemoveStati(IMMUNITY);
+                if (c == 1 || c == 3) p->GainPermStati(RESIST, NULL, SS_MISC, AD_FIRE, 5, eres);
+                if (c == 2 || c == 3) p->GainPermStati(RESIST, NULL, SS_MISC, AD_FIRE, 5, 0);
+                if (c == 4) p->GainPermStati(IMMUNITY, NULL, SS_MISC, AD_FIRE, 0, 0);
+                p->cHP = p->mHP + p->GetAttr(A_THP);
+                gHP0 = (int)p->cHP;
+                snprintf(xb, sizeof xb, " gear=%d tries=%d", (int)p->GearResistLevel(AD_FIRE), tries + 1);
+                Cast(mp, k, fire, 1);
+                if (Lost(p) > 0) break;
             }
-            p->RemoveStati(RESIST);
-            p->RemoveStati(IMMUNITY);
-            if (c == 1 || c == 3) p->GainPermStati(RESIST, NULL, SS_MISC, AD_FIRE, 5, eres);
-            if (c == 2 || c == 3) p->GainPermStati(RESIST, NULL, SS_MISC, AD_FIRE, 5, 0);
-            if (c == 4) p->GainPermStati(IMMUNITY, NULL, SS_MISC, AD_FIRE, 0, 0);
-            p->cHP = p->mHP + p->GetAttr(A_THP);
-            gHP0 = (int)p->cHP;
-            snprintf(xb, sizeof xb, " gear=%d", (int)p->GearResistLevel(AD_FIRE));
-            Cast(mp, k, fire, 1);
             Report(name[c], Lost(p), xb);
         }
         p->RemoveStati(RESIST);
