@@ -1,0 +1,3 @@
+# One unresolved module reference per line, then two spaces, then reason and owning bead.
+# Delete a line when its bead lands. tools/check_unresolved_refs.sh fails on a stale line.
+Blood;Domain  inc-tek.32 (domain compiled out until that bead lands; delete this line then)
