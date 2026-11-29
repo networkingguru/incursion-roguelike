@@ -137,7 +137,11 @@ Item "scroll" : T_SCROLL
       to cast spells they do not know naturally. Each scroll holds a single
       spell."; 
     On Event EV_GETNAME {
-      if (!EItem->isKnown(KN_MAGIC)) {
+      /* upstream: a name asked for with NA_IDENT shows no flavor label, as
+         the engine's own name code does. Base code from v0.6.5B (2014), no
+         platform, typedef or compiler dependence, so Win32 shows it too.
+         Observed (tools/check_store_scroll_label.sh). inc-zjsu8. Not sent. */
+      if (!EItem->isKnown(KN_MAGIC) && !(e.EParam & NA_IDENT)) {
         e.nPostqual += " labeled ";
         e.nPostqual += Trim(e.nFlavour);
         }
