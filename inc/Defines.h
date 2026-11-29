@@ -4196,7 +4196,7 @@ typedef signed int        hObj;
 #define UNIVERSAL_TEMPLATE    118
 #define WEIGHT_CURVE_BY_CR    119
 // end family: list_id
-// family: const_id stored ordinal i16
+// family: const_id stored ordinal i16 sentinel LAST_DUNCONST
 
 /* Dungeon constant IDs. */
 
@@ -4333,7 +4333,8 @@ typedef signed int        hObj;
 #define WARN_DMG_FROM_MAP     154 /* Terrain: If set, the warning damage is the map's TerraDmg at the tested square (via Map::GetTerraDmg), overriding the WARN_DMG_NUM/SIDES/BONUS dice. */
 #define BREATH_SHAPE          155 /* Monster: AR_CONE makes the first breath (A_BREA) a cone; absent leaves it a line (AR_BREATH). Spits never read it. */
 #define BREATH2_SHAPE         156 /* Monster: As BREATH_SHAPE, for the second breath (A_BRE2). */
-#define LAST_DUNCONST         157
+#define BURN_EXPOSED          157 /* Terrain: A fire terrain that burns items. 1 = a creature that takes its fire burns only its boots, 2 = every exposed item; either value also burns every item lying on a square of it each turn, by the terrain's warning damage (WARN_DMG_NUM/SIDES/BONUS, or the map's TerraDmg when WARN_DMG_FROM_MAP is set). inc-3hklb. */
+#define LAST_DUNCONST         158
 // end family: const_id
 // family: msg stored ordinal i16
 

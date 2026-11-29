@@ -651,6 +651,13 @@ class Creature: public Thing, public Magic
          Fight.cpp. Both default to 0, which is "nothing was penetrated". */
       int16 ResistLevel(int16 DType, int16 NatIgnored = 0, int16 WornIgnored = 0);
       int16 GearResistLevel(int16 DType);
+      /* inc-3hklb: fire burns the items this creature exposes (its pack, worn
+         items, wielded weapons, belt items; never an item inside a container),
+         each by 'dmg', the damage the creature itself took. */
+      // no-family
+      static const int8 BURN_ALL = 0, BURN_WEAPON = 1, BURN_BOOTS = 2;
+      // end no-family
+      void BurnExposed(EventInfo &src, int16 dmg, int8 which = BURN_ALL);
       virtual int16 WeaponSaveDC(Item *wp, int16 at);
 
 

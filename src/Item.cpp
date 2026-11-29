@@ -1474,7 +1474,7 @@ EvReturn Item::Damage(EventInfo &e) {
         return DONE;
 
     bool no_msg = false;
-    if (e.EActor == Owner() && e.EActor->GetStatiObj(ACTING) == this)
+    if (e.EActor && e.EActor == Owner() && e.EActor->GetStatiObj(ACTING) == this)   /* inc-3hklb: fire terrain damages a floor item with no actor */
         no_msg = true;
 
     /* upstream: an energy weapon cannot be damaged -- the test covers
@@ -1521,6 +1521,12 @@ EvReturn Item::Damage(EventInfo &e) {
            nothing is ever added to an immune -1. */
         if (hard >= 0)
             hard += gear;
+        /* inc-3hklb: fire that burns an owner's gear carries the damage the
+           owner took, already reduced by every resistance he has, including
+           this grant. Counting the grant again would subtract it twice.
+           Reasoned; not sent. */
+        if (e.ownerResistApplied && hard >= 0)
+            hard -= gear;
 
         posthard = e.vDmg - hard; 
 
@@ -1529,10 +1535,17 @@ EvReturn Item::Damage(EventInfo &e) {
            sentinel; present since the 2014 import (7b8504a3), so wrong on
            every platform. Traced, then Observed by tools/check_owner_damage_immune.sh,
            inc-nm59, not sent. */
-        if ((e.EActor == owner) && !e.isTrap && !e.eID && hard >= 0) {
+        if ((e.EActor == owner) && !e.isTrap && !e.eID && !e.ownerResistApplied && hard >= 0) {
             posthard = e.vDmg;
             hard = 0;
         }
+
+        /* upstream: e.aDmg, the damage the item takes below, was set only inside
+           the combat-number block for a player, so an item hurt where no player
+           is actor or owner took no damage at all. Plain control flow, so Win32
+           misbehaves identically. Observed via tools/check_fire_items.sh, a
+           kobold's Fireball on a floor scroll; inc-3hklb; not sent. */
+        e.aDmg = posthard;
 
         /*
         if (owner && owner->HasFeat(FT_SIGNATURE_ITEMS)) {

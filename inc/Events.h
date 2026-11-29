@@ -270,7 +270,8 @@ struct EventInfo {
         isActOfGod, ignoreHardness, halfHardness, isVerb, subStr, isPrecision,
         isSharedSpell, isCounterTrip, isAllAllies,
         vicReady,
-        vicNotFleeing;
+        vicNotFleeing,
+        ownerResistApplied;   /* inc-3hklb: the damage already carries the owner's resistance */
     bool Silence,  /* Don't print *anything*! */
         Terse;    /* Don't print anything other than the
                   unexpected/ancilliary elements. */

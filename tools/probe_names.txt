@@ -84,6 +84,7 @@ INCURSION_FEAR_DUR_PROBE	pre-registry	-
 INCURSION_FIELD_DEAD_TARGET_PROBE	inc-8vxk6	spell target dying in the caster attack of opportunity oracle (tools/check_field_dead_target.sh)
 INCURSION_FIELD_VALUES	pre-registry	-
 INCURSION_FIERY_ROOM	inc-jw0hw	effect reel probe: generate levels until one holds the Fiery Prison room, stand beside its curtain of flame, log seen and lit squares (tools/keys/fiery-room.keys)
+INCURSION_FIRE_ITEMS_PROBE	inc-3hklb	fire against a creature's exposed items and floor items: Fireball, fire slam, flaming sword and arrow, resistance, spill (tools/check_fire_items.sh)
 INCURSION_FOLLOWER_PROBE	pre-registry	-
 INCURSION_FORCE_DAMAGE_ROLL	pre-registry	-
 INCURSION_FORCE_PURSUE	inc-zm6li	forces the single RouteProbe pursuer to pursue its target (RouteProbe checks only)
