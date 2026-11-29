@@ -138,14 +138,138 @@ static void autoKnockCases(Player *pl, Door *door) {
     pl->Timeout = timeout;
 }
 
+/* inc-jfw85: one real cast of Warp Wood over locked chests of three
+   materials, plus its monster-AI cast test (EV_ISTARGET) with one chest. */
+static void warpWoodCases(Player *pl) {
+    Map *mp = pl->m;
+    const char *names[3] = {"large iron chest", "large adamant chest", "large oak chest"};
+    const char *tags[3] = {"iron", "adamant", "oak"};
+    const rID wood = FIND("Warp Wood");
+    Container *c[3] = {NULL, NULL, NULL};
+    int found = 0;
+    if (!wood) { L("INCONCLUSIVE reason=missing-warp-wood"); return; }
+    for (int ax = -2; ax <= 2 && found < 3; ax++)
+        for (int ay = -2; ay <= 2 && found < 3; ay++) {
+            int x = pl->x + ax, y = pl->y + ay;
+            if ((ax || ay) && freeSq(mp, x, y) && !mp->FItemAt(x, y)) {
+                rID id = FIND(names[found]);
+                if (!id) { L("INCONCLUSIVE reason=missing-chest"); return; }
+                c[found] = (Container*)Item::Create(id);
+                c[found]->PlaceAt(mp, x, y);
+                mp->At(x, y).Lit = 1;
+                found++;
+            }
+        }
+    if (found < 3) { L("INCONCLUSIVE reason=no-free-squares"); return; }
+    mp->At(pl->x, pl->y).Lit = 1;
+    pl->CalcVision();
+    const bool wasInPlay = theGame->PlayMode;
+    theGame->PlayMode = true;
+    const int8 more = pl->Options[OPT_AUTOMORE];
+    pl->Options[OPT_AUTOMORE] = 1;
+    L("RIG chests=%d", found);
+    /* AI side: with no locked chest of ours, then with only one of each. */
+    auto lockOnly = [&](int which) {
+        for (int i = 0; i < 3; i++) {
+            c[i]->RemoveStati(LOCKED);
+            if (i == which) c[i]->GainPermStati(LOCKED, c[i], SS_MISC);
+        }
+    };
+    lockOnly(-1);
+    L("AI case=control result=%d", (int)TEFF(wood)->PEvent(EV_ISTARGET, pl, wood));
+    for (int i = 0; i < 3; i++) {
+        lockOnly(i);
+        L("AI case=%s result=%d", tags[i], (int)TEFF(wood)->PEvent(EV_ISTARGET, pl, wood));
+    }
+    /* Cast side: every chest locked, one cast centered on the player. */
+    for (int i = 0; i < 3; i++) {
+        c[i]->RemoveStati(LOCKED);
+        c[i]->GainPermStati(LOCKED, c[i], SS_MISC);
+        L("CAST before chest=%s locked=%d", tags[i], (int)c[i]->HasStati(LOCKED));
+    }
+    EventInfo xe; xe.Clear();
+    xe.EActor = pl; xe.EMap = mp; xe.eID = wood; xe.isSpell = true;
+    xe.isLoc = true; xe.EXVal = pl->x; xe.EYVal = pl->y;
+    ReThrow(EV_EFFECT, xe);
+    for (int i = 0; i < 3; i++)
+        L("CAST after chest=%s locked=%d", tags[i], (int)c[i]->HasStati(LOCKED));
+    for (int i = 0; i < 3; i++) c[i]->Remove(true);
+    /* Doors: closed iron and oak doors, each in a gap with solid walls either
+       side. AI side first (no door, iron alone, oak alone), then one cast over both. */
+    const char *dn[2] = {"iron door", "oak door"}, *dt[2] = {"iron", "oak"};
+    Door *d[2] = {NULL, NULL};
+    int used[2][2] = {{-1,-1},{-1,-1}};
+    auto placeDoor = [&](int which) -> bool {
+        static const int dirs[4][2] = { {1,0}, {-1,0}, {0,1}, {0,-1} };
+        rID fid = FIND(dn[which]);
+        if (!fid) return false;
+        for (int ax = -3; ax <= 3; ax++) for (int ay = -3; ay <= 3; ay++)
+            for (int k = 0; k < 4; k++) {
+                int x = pl->x + ax, y = pl->y + ay;
+                if ((!ax && !ay) || (x == used[0][0] && y == used[0][1]) ||
+                    !freeSq(mp, x, y) || mp->FItemAt(x, y)) continue;
+                int fx1 = x + dirs[k][1], fy1 = y + dirs[k][0];
+                int fx2 = x - dirs[k][1], fy2 = y - dirs[k][0];
+                if (!mp->InBounds(fx1, fy1) || !mp->InBounds(fx2, fy2) ||
+                    mp->FCreatureAt(fx1, fy1) || mp->FCreatureAt(fx2, fy2)) continue;
+                mp->At(fx1, fy1).Solid = mp->At(fx2, fy2).Solid = true;
+                mp->At(fx1, fy1).Opaque = mp->At(fx2, fy2).Opaque = true;
+                d[which] = new Door(fid);
+                d[which]->PlaceAt(mp, x, y);
+                d[which]->DoorFlags = 0;
+                d[which]->Flags |= F_SOLID;
+                d[which]->SetImage();
+                mp->At(x, y).Lit = 1;
+                used[0][0] = x; used[0][1] = y;
+                return true;
+            }
+        return false;
+    };
+    pl->CalcVision();
+    L("AI case=door-control result=%d", (int)TEFF(wood)->PEvent(EV_ISTARGET, pl, wood));
+    for (int i = 0; i < 2; i++) {
+        used[0][0] = used[0][1] = -1;
+        if (!placeDoor(i)) { L("INCONCLUSIVE reason=no-door-square"); break; }
+        pl->CalcVision();
+        L("AI case=door-%s result=%d", dt[i], (int)TEFF(wood)->PEvent(EV_ISTARGET, pl, wood));
+        d[i]->Remove(true); d[i] = NULL;
+    }
+    used[0][0] = used[0][1] = -1;
+    if (placeDoor(0) && placeDoor(1)) {
+        pl->CalcVision();
+        for (int i = 0; i < 2; i++)
+            L("CAST door-before door=%s open=%d broken=%d", dt[i],
+              !!(d[i]->DoorFlags & DF_OPEN), !!(d[i]->DoorFlags & DF_BROKEN));
+        EventInfo de; de.Clear();
+        de.EActor = pl; de.EMap = mp; de.eID = wood; de.isSpell = true;
+        de.isLoc = true; de.EXVal = pl->x; de.EYVal = pl->y;
+        ReThrow(EV_EFFECT, de);
+        for (int i = 0; i < 2; i++)
+            L("CAST door-after door=%s open=%d broken=%d", dt[i],
+              !!(d[i]->DoorFlags & DF_OPEN), !!(d[i]->DoorFlags & DF_BROKEN));
+    } else L("INCONCLUSIVE reason=no-door-squares");
+    for (int i = 0; i < 2; i++) if (d[i]) d[i]->Remove(true);
+    pl->Options[OPT_AUTOMORE] = more;
+    theGame->PlayMode = wasInPlay;
+    L("DONE");
+}
+
 void DoorPickProbe(Player *pl) {
     const bool autoMode = probeOn("INCURSION_AUTOKNOCK_PROBE");
-    if (!gProbeOn() && !autoMode) return;
+    const bool warpMode = probeOn("INCURSION_WARPWOOD_PROBE");
+    if (!gProbeOn() && !autoMode && !warpMode) return;
     char path[1024];
     snprintf(path, sizeof(path), "%slogs/%s",
-        (const char*)T1->IncursionDirectory, autoMode ? "autoknock.log" : "doorpick.log");
+        (const char*)T1->IncursionDirectory,
+        warpMode ? "warpwood.log" : autoMode ? "autoknock.log" : "doorpick.log");
     gLog = fopen(path, "a");
     if (!gLog) return;
+    if (warpMode) {
+        if (!pl || !pl->m) L("INCONCLUSIVE reason=no-live-player-or-map");
+        else warpWoodCases(pl);
+        fclose(gLog); gLog = NULL;
+        return;
+    }
     if (!pl || !pl->m) { L("INCONCLUSIVE reason=no-live-player-or-map"); fclose(gLog); return; }
     Map *mp = pl->m;
     const rID oak = FIND("oak door"), chestID = FIND("large oak chest");
