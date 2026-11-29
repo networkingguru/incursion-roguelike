@@ -4469,6 +4469,15 @@ SkipSoundAttack:
 
         return DONE;      
     case A_DISA:
+        /* upstream: a creature with no hands, or no mind, must not disarm; the
+           guard was never written, so any monster could, on Win32 too. Observed,
+           inc-procw (tools/check_monster_disarm.sh), not sent. */
+        if (((e.EActor->HasMFlag(M_NOHANDS) && !e.isTelekinetic) ||
+             e.EActor->HasMFlag(M_MINDLESS))) {
+            if (!e.isCounterTrip)
+                IPrint("You can't disarm in this form.");
+            return ABORT;
+        }
         if (!e.EVictim->EInSlot(SL_WEAPON)) {
             if (!e.isCounterTrip)
                 IPrint("You cannot disarm an unarmed creature!");

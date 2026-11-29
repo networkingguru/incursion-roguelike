@@ -3177,8 +3177,11 @@ Region "Enchanted Forest" : RF_ROOM
     Constants:               
       * BLOB_WITH $"tree";
     Lists:
+      /* upstream: $"dryad" named a monster the module never defines, so the
+         entry never resolved; same on Win32; Observed (build warning gone);
+         inc-wjvwc; not sent. */
       * ENCOUNTER_LIST
-          CON_ENC_MINMAX($"gated outsiders",$"dryad",3,15)
+          CON_ENC_MINMAX($"gated outsiders",$"nymph",3,15)
           $"druid, with animals"
           $"homogenous fae group"
           $"diverse fae group";
@@ -3369,12 +3372,14 @@ Region "Ice Cavern" : RF_ROOM
       * BLOB_WITH $"Ice Floor";
     Lists:
       * FLOOR_COLOURS BLUE SKYBLUE GREY CYAN,
+      /* upstream: the removed "snow angel" row named a monster the module never
+         defines, so it never resolved; same on Win32; Observed (build warning
+         gone); inc-wjvwc; not sent. */
       * ENCOUNTER_LIST 
           5  CONSTRAINED_ENC($"lone dragon", $"white dragon")
              CONSTRAINED_ENC($"mated pair of dragons", $"white dragon")
              CONSTRAINED_ENC($"lone dragon", $"silver dragon")
              CONSTRAINED_ENC($"mated pair of dragons", $"silver dragon")
-          10 CON_ENC_MINMAX($"gated outsiders", $"snow angel", 1, 5)
           40 CONSTRAINED_ENC($"lone dark-dwelling beast", MA_COLD)
              CON_ENC_MINMAX($"gated outsiders", $"frost slug", 1, 5)
              CON_ENC_MINMAX($"pack encounter", MA_COLD, 3, 20); 

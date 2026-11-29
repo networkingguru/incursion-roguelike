@@ -44,6 +44,7 @@ INCURSION_COSMETIC_BURN	pre-registry	-
 INCURSION_DAMAGE_CLASS_PROBE	pre-registry	-
 INCURSION_DEQU_FORCE_SAVE	pre-registry	-
 INCURSION_DETONATE_PROBE	pre-registry	-
+INCURSION_DISARM_FORCE	inc-procw	forces the monster AI's disarm roll, so a probe is not left to chance (tools/check_monster_disarm.sh)
 INCURSION_DISBELIEF_PROBE	pre-registry	-
 INCURSION_DMGPOST_PROBE	pre-registry	-
 INCURSION_DOORGEN_PROBE	pre-registry	-
@@ -142,6 +143,7 @@ INCURSION_MAP_PROBE	pre-registry	-
 INCURSION_MAP_STREAM	inc-10v7f	random stream used for the first map of a built fixture
 INCURSION_MAX_KEYS	pre-registry	-
 INCURSION_MONINIT_PROBE	pre-registry	-
+INCURSION_MONSTER_DISARM_PROBE	inc-procw	a handless and a mindless monster plan and throw no disarm; a monster with hands and a mind plans one (tools/check_monster_disarm.sh)
 INCURSION_MONSTER_FEAT_PROBE	pre-registry	-
 INCURSION_MONWIELD_PROBE	pre-registry	-
 INCURSION_MOUNT_FIELD_PROBE	inc-h5v6o	ridden mount gets rider field events oracle (tools/check_mount_field.sh)
@@ -252,6 +254,7 @@ INCURSION_VIS_PROBE	inc-znk1w	logs/vis.log: per ShowMap, lit cells on the player
 INCURSION_WAKE_PROBE	pre-registry	-
 INCURSION_WALL_LOAD	inc-jw0hw	effect reel probe: log the wall squares, standing lights and lit squares of a loaded Wall of Fire level (tools/check_effect_motion.sh W3)
 INCURSION_WALL_SAVE	inc-jw0hw	effect reel probe: leave the Wall of Fire standing and stop, so the keys can save the level (tools/check_effect_motion.sh W3)
+INCURSION_WARPWOOD_PROBE	inc-jfw85	casts Warp Wood over locked iron, adamant and oak chests and logs EV_ISTARGET answers (tools/check_warp_wood_chest.sh)
 INCURSION_WAS_FRIENDLY_PROBE	inc-n3eni	WAS_FRIENDLY granted once per attacker oracle (tools/check_was_friendly_once.sh)
 INCURSION_WATCHDOG_PROBE	inc-sbx6t	from key read N on, the headless game spins between key reads, so the CPU-time watchdog must end it (tools/check_watchdog_cpu.sh)
 INCURSION_WATCHDOG_S	inc-sbx6t	headless watchdog limit in CPU seconds, replacing the 300 s default (tools/check_watchdog_cpu.sh)

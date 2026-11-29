@@ -892,11 +892,10 @@ Druid Spell "Warp Wood" : EA_GENERIC
                 return SHOULD_CAST_IT;
       for(h=EMap->FirstThing();h;h=EMap->NextThing()) {
         if (h->isType(T_DOOR) && (!(h->DoorFlags & (DF_OPEN|DF_SECRET))) && 
-            h->isWooden() && EActor->Perceives(h) && 
+            EActor->Perceives(h) && 
             dist(EActor->x,EActor->y,h->x,h->y) <= 4)
           return SHOULD_CAST_IT; 
         else if ((h->isType(T_CONTAIN) || h->isType(T_CHEST)) &&
-             h->isWooden() && 
             (h->HasStati(LOCKED)) && EActor->Perceives(h) &&  
             dist(EActor->x,EActor->y,h->x,h->y) <= 4)
           return SHOULD_CAST_IT; 
@@ -908,15 +907,18 @@ Druid Spell "Warp Wood" : EA_GENERIC
       h = GetHandle(EVictim);
       if (h == GetHandle(EActor))
         return DONE;
-      if (h->isType(T_DOOR) && (!(h->DoorFlags & (DF_BROKEN|DF_SECRET))) && 
-          h->isWooden()) {
+      if (h->isType(T_DOOR) && (!(h->DoorFlags & (DF_BROKEN|DF_SECRET)))) {
         h->DoorFlags |= DF_OPEN|DF_BROKEN;
         h->SetImage();
         e.isSomething = true;
         APrint(e,"The <hObj> swells and cracks apart in its frame!",h);
         } 
+      /* upstream: the Desc promises chests unlock and doors break open, but the
+         script limited both to wooden material. Pure script data, no platform
+         dependence. Tier Observed (tools/check_warp_wood_chest.sh); inc-jfw85;
+         not sent. */
       else if ((h->isType(T_CONTAIN) || h->isType(T_CHEST)) &&
-          h->isWooden() && (h->HasStati(LOCKED))) {
+          (h->HasStati(LOCKED))) {
         h->RemoveStati(LOCKED); 
         h->SetImage();
         e.isSomething = true;
