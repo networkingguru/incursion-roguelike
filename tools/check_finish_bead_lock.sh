@@ -33,6 +33,7 @@
 #
 # fact: landing order -- each landing's gate appends its bead to a file, and a landing waits on a ticket held by its predecessor (wait_ticket), not on a sleep
 # fact: when a landing holds its place -- wait_ticket polls for its ticket file with a deadline
+# fact: when a landing prints its queue position -- wait_line polls the landing's output file with a deadline, not an immediate grep
 # fact: the holder is released -- the check creates a go file; INCURSION_FINISH_GATE waits on it with a 60 s cap
 # fact: poll interval -- INCURSION_FINISH_LOCK_POLL=0.3
 # fact: machine load -- INCURSION_LOAD_GUARD_OFF=1, and gate: cheap, gate-serial
@@ -516,6 +517,15 @@ wait_ticket() { # wait_ticket <queuedir> <bead> <seconds>
     return 1
 }
 
+wait_line() { # wait_line <file> <fixed-string> <seconds>
+    local deadline=$(( $(date +%s) + $3 ))
+    while [ "$(date +%s)" -lt "$deadline" ]; do
+        grep -qF -- "$2" "$1" 2>/dev/null && return 0
+        sleep 0.2
+    done
+    return 1
+}
+
 LPID=0
 start_landing() { # start_landing <tmp> <bead> <gate>; sets LPID
     PATH="$1/bin:$PATH" INCURSION_FINISH_GATE="$3" INCURSION_FINISH_LOCK_POLL=0.3 \
@@ -556,13 +566,13 @@ run_queue_case() { # run_queue_case <n> <order|killhead|killholder>
     case "$mode" in
         order)
             want="inc-qlh inc-qla inc-qlb inc-qlc"
-            grep -q "position 1, behind inc-qlh" "$tmp/inc-qla.out" \
+            wait_line "$tmp/inc-qla.out" "position 1, behind inc-qlh" 15 \
                 && ok "case $n: inc-qla is position 1 behind inc-qlh" \
                 || bad "case $n: inc-qla did not report position 1 behind inc-qlh"
-            grep -q "position 2, behind inc-qla" "$tmp/inc-qlb.out" \
+            wait_line "$tmp/inc-qlb.out" "position 2, behind inc-qla" 15 \
                 && ok "case $n: inc-qlb is position 2 behind inc-qla" \
                 || bad "case $n: inc-qlb did not report position 2 behind inc-qla"
-            grep -q "position 3, behind inc-qlb" "$tmp/inc-qlc.out" \
+            wait_line "$tmp/inc-qlc.out" "position 3, behind inc-qlb" 15 \
                 && ok "case $n: inc-qlc is position 3 behind inc-qlb" \
                 || bad "case $n: inc-qlc did not report position 3 behind inc-qlb"
             touch "$go" ;;
