@@ -1,0 +1,81 @@
+# inc-zjsu8: Roark Ironbeard's store lists a scroll of a type the character has
+# not identified as "Scrolls of X labeled <flavor>". The check is
+# tools/check_store_scroll_label.sh; the facts it reads are listed in its header.
+#
+#   INCURSION_LOAD=orc-barbarian-seed1-opt0818-store \
+#   INCURSION_OPTIONS=tools/fixtures/options-2026-08-18.dat \
+#       tools/headless.sh tools/keys/store-scroll-label.keys 1
+#
+# 1. Wizard "Acquire Unknown Item" puts one scroll of each of three types into
+#    the pack with the item left unidentified: Identify, Knock and Dispel Magic,
+#    the three scroll types Roark's necessities list stocks (lib/dungeon.irh).
+#    Wizard "Item Acquisition" puts in one scroll of Wizard Sight, identified.
+#    The fixture's kit holds no scroll. The pack is dumped as pack.
+# 2. The store is opened and its Scrolls rows are brought on screen with the
+#    search [/]: store-scrolls-a ends on Dispel Magic, store-scrolls-b on
+#    Knock, store-scrolls-c on the last scroll row.
+#
+# The acquisition list shows two rows, so @cursorto cannot reach an entry; the
+# DOWN counts below come from a dump of the whole list, and each @expect stops
+# the run when a count has drifted (the check then reports INCONCLUSIVE).
+
+@until "Wizard Mode Options" w y
+@choose "Wizard Mode Switches"
+DOWN*10 SPACE ESC   # Freeze Monsters, so nothing walks into the scene
+
+w
+@choose "Acquire Unknown Item"
+RIGHT               # Scrolls
+@expect "Scroll of Identify"
+ENTER
+@while "In the Air':?" s
+@while "Ready Hand" ESC
+
+w
+@choose "Acquire Unknown Item"
+RIGHT DOWN*11
+@expect "Scroll of Knock"
+ENTER
+@while "In the Air':?" s
+@while "Ready Hand" ESC
+
+w
+@choose "Acquire Unknown Item"
+RIGHT DOWN*69
+@expect "Scroll of Dispel Magic"
+ENTER
+@while "In the Air':?" s
+@while "Ready Hand" ESC
+
+w
+@choose "Item Acquisition"
+RIGHT DOWN*116
+@expect "Scroll of Wizard Sight"
+ENTER
+@while "In the Air':Scroll" s
+@while "Ready Hand" ESC
+
+i
+@dump:pack
+ESC
+
+@until "Store, Inn, Retire or Descend" <
+s
+@dump:store-open
+/
+"scrolls of dispel"
+ENTER
+@while "No ware matches" ESC
+@dump:store-scrolls-a
+/
+"scrolls of knock"
+ENTER
+@while "No ware matches" ESC
+@dump:store-scrolls-b
+/
+"scrolls of transmute"
+ENTER
+@while "No ware matches" ESC
+@dump:store-scrolls-c
+ESC
+@quit
