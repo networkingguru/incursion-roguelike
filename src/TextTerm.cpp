@@ -374,6 +374,8 @@ DoMore:
 
 void TextTerm::AddMessage(const char* msg) {
     int16 i;
+    { extern void MessageLogWrite(const char *);
+      MessageLogWrite(msg); }
     if ((strlen(MsgHistory) + strlen(msg)) > 10230) {
         i = strlen(msg) + 3;
         while (MsgHistory[i] && (MsgHistory[i] != '.'))

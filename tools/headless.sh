@@ -234,6 +234,8 @@ fi
 # INCURSION_MAP_AUDIT=0, and anything hunting defects should leave it alone.
 export INCURSION_MAP_AUDIT="${INCURSION_MAP_AUDIT:-1}"
 export INCURSION_SAVE_PROBE="${INCURSION_SAVE_PROBE:-1}"
+# inc-5hv9h: every message, in order with its turn, to $RUN/logs/messages.log.
+export INCURSION_MESSAGE_LOG="${INCURSION_MESSAGE_LOG:-1}"
 export INCURSIONPATH="$RUN/"
 [ -n "$SEED" ] && export INCURSION_SEED="$SEED"
 

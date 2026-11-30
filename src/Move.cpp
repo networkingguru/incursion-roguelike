@@ -318,7 +318,10 @@ EvReturn Creature::Walk(EventInfo &e) {
 			/* A hostile effect causing knockback (force bolt, bull rush, etc.)
 			can't tear you free from webbing, but it does a little extra damage
 			because you have no "give". */
-			if (e.EVictim->isHostileTo(this))
+			/* upstream: BullRush's follow-up push names no victim, so this
+			   dereferenced NULL on every platform. Observed (crash), Traced
+			   (site); inc-khgjs, not sent. */
+			if (e.EVictim && e.EVictim->isHostileTo(this))
 				ThrowDmg(EV_DAMAGE, AD_BLUNT, Dice::Roll(1, 6), "being battered", e.EVictim, this);
 			return ABORT;
 		}

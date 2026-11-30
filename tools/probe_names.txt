@@ -143,6 +143,7 @@ INCURSION_MAP_AUDIT	pre-registry	-
 INCURSION_MAP_PROBE	pre-registry	-
 INCURSION_MAP_STREAM	inc-10v7f	random stream used for the first map of a built fixture
 INCURSION_MAX_KEYS	pre-registry	-
+INCURSION_MESSAGE_LOG	inc-5hv9h	non-empty makes the game write every message with its turn to logs/messages.log; set by tools/headless.sh
 INCURSION_MONINIT_PROBE	pre-registry	-
 INCURSION_MONSTER_DISARM_PROBE	inc-procw	a handless and a mindless monster plan and throw no disarm; a monster with hands and a mind plans one (tools/check_monster_disarm.sh)
 INCURSION_MONSTER_FEAT_PROBE	pre-registry	-
@@ -229,6 +230,7 @@ INCURSION_STONE_FLESH_LOOT_PROBE	pre-registry	-
 INCURSION_STONE_FLESH_PROBE	pre-registry	-
 INCURSION_STONE_FLESH_STATUE	pre-registry	-
 INCURSION_STONING_DUR_PROBE	pre-registry	-
+INCURSION_STUCK_PUSH_PROBE	inc-khgjs	a victimless EV_PUSH sent to a STUCK creature must not crash or move it (tools/check_stuck_push.sh)
 INCURSION_STUDY_PROBE	pre-registry	-
 INCURSION_STUN_DUR_PROBE	pre-registry	-
 INCURSION_SUMMON_AFRAID	inc-g1zfl	wizard summon gains AFRAID with HP or MAGIC fear before AI runs
