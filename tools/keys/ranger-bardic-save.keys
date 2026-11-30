@@ -1,0 +1,17 @@
+# bd inc-i2b3n: make the OLD-build ranger save tools/fixtures/specimens/human-ranger-bardic-seed1.sav, which holds a
+# ranger spell as a bardic spell. Run it ONLY on a build whose lib/classes.irh still grants the Ranger
+# Stati[SPELL_ACCESS,SP_BARDIC,+1] (the tree before inc-i2b3n), loading the fixture human-ranger-divine-seed1:
+#   INCURSION_OPTIONS=tools/fixtures/options-2026-08-22.dat INCURSION_LOAD=human-ranger-divine-seed1 \
+#       tools/headless.sh tools/keys/ranger-bardic-save.keys 1
+# Read by tools/check_ranger_divine.sh case B, which loads the save with the fixed build.
+@include setup-human-ranger-divine-seed1.keys
+d
+L
+SPACE                   # the first row: Alarm
+ENTER
+ENTER
+@until "HP:" ESC
+@until "System Menu" ESC
+@expect "System Menu"
+b                       # [b] Save and Continue
+@dump:saved

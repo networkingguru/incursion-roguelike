@@ -1,0 +1,8 @@
+# bd inc-i2b3n: load the old-build ranger save tools/fixtures/specimens/human-ranger-bardic-seed1.sav (a ranger spell
+# held as bardic), take one turn, and save it again, so tools/check_ranger_divine.sh case B can read what the load made
+# of it with `-dump`. INCURSION_SPELLFLAG_PROBE=1 logs the held flags at load.
+s                       # one real turn: this counts as a session (exit 5 otherwise)
+@until "System Menu" ESC
+@expect "System Menu"
+b                       # [b] Save and Continue
+@dump:saved

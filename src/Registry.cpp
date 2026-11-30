@@ -1494,6 +1494,7 @@ bool Game::LoadNamedGame(const char *savefile) {
        load path takes this one site. */
     if (!strncmp(recoveryHeader.Version, "IS", 2)) {
         bool migrated = SaveV1_RunMigrations(oPlayer(p[0]));
+        oPlayer(p[0])->ReconcileBardicToDivine();   /* inc-i2b3n */
         oPlayer(p[0])->SpellFlagProbe(migrated);
         if (getenv("INCURSION_SPELLFLAG_PROBE"))
             Error("MIGRATION_PROBE ran=%s rev=%d", SaveV1_RanMigrations(),
