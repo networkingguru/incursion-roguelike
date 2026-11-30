@@ -632,9 +632,11 @@ void FireItemsProbe(Player *p) {
         e.Dmg = p->DmgVal(S_MELEE, false);
         e.DType = (int8)w->DamageType(az3);
         e.vThreat = (int8)w->Threat(p); e.vCrit = (int8)w->CritMult(p);
+        LOFSetForcedRoll(20);   /* inc-6hy34: a natural 1 always misses, so force the d20 */
         SetSilence();
         ReThrow(EV_STRIKE, e);
         UnsetSilence();
+        LOFSetForcedRoll(0);
         snprintf(xb, sizeof xb, " dead=%d", (az3->isDead() || (az3->Flags & F_DELETE)) ? 1 : 0);
         Report("aura_death", Lost(p), xb);
         if (!(az3->Flags & F_DELETE)) az3->Remove(true);

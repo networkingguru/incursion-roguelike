@@ -38,14 +38,14 @@
 # fact: resistance sources -- the probe grants a RESIST status with the elemental resistance effect id (flagged EF_PROTECTS_ITEMS) and one with no effect id (innate kind), and logs GearResistLevel
 # fact: floor scrolls -- the probe places one at (+1,+1) and one at (+4,0) of a radius-2 ball
 # fact: the aura's damage roll -- the probe sets the azer's contact aura and the mote's proximity aura to 1d1+11 (a die of one side), so every roll is 12
-# fact: the striker's blow and the shooter's arrow -- the probe sends a real EV_STRIKE with vHit 100, and LOFSetForcedRoll(20) forces the arrow to hit
+# fact: the striker's blow and the shooter's arrow -- the probe sends a real EV_STRIKE with vHit 100, and LOFSetForcedRoll(20) forces the blow and the arrow to hit
 # fact: the lane for bolts, beams and breath -- the probe clears nothing but places the caster, a kobold target 4 squares away on the line, a scroll (fire) or a glass potion (cold: a scroll takes no cold damage) on the line and one off it (2 squares; 7 for the cold wolf's breath, which may spread as a cone)
 # fact: the effect lands on the target -- hit=1 is read from the target kobold losing hit points; the check exits 2 when it did not
 # fact: floor armour for the once-per-turn test -- the probe places leather armour (56 hit points) beside the mote with a second creature also beside it
 # fact: the terrain's fire roll -- the dice are the terrain's own and are not forced; the probe repeats a crossing (up to 40 fresh dresses) until the creature's damage exceeds every tracked hardness, and the check grades each item against the damage the creature took in that run, never a dice value; it exits 2 when no try got over the hardness
 # fact: the curtain of flame -- a real Wall of Fire cast by the kobold at caster level 4 (SetLevel), aimed east from (10,24); the probe finds the curtain squares by scanning the arena and exits 2 when none appear
 # fact: items lying on fire -- the probe lays the scroll on the fire square (before the curtain appears for the curtain case) and one on plain floor at (36,27), then calls Map::UpdateTerra (the once-a-turn tick) up to 400 times; the check needs only that the scroll loses hit points each call and is gone before 400
-# fact: the dying aura monster -- the probe gives the azer 1 hit point and the player's blow is a forced hit (vHit 100); the check exits 2 when the azer did not die
+# fact: the dying aura monster -- the probe gives the azer 1 hit point and the player's blow is a forced hit: vHit 100 and LOFSetForcedRoll(20) around the EV_STRIKE (a natural 1 always misses, whatever vHit is; inc-6hy34); the check exits 2 when the azer did not die
 # fact: no random roll decides a verdict -- every comparison is damage taken against loss suffered in one run
 #
 # Usage: tools/check_fire_items.sh [--run-dir DIR]
