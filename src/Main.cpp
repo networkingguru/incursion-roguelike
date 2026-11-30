@@ -737,6 +737,11 @@ void Game::Play() {
     extern void FireItemsProbe(Player *p);
     FireItemsProbe(pp);
 
+    /* inc-khgjs: off unless INCURSION_STUCK_PUSH_PROBE is set. See
+       StuckPushProbe (src/StuckPushProbe.cpp), tools/check_stuck_push.sh. */
+    extern void StuckPushProbe(Player *p);
+    StuckPushProbe(pp);
+
     /* inc-w6t0: opt-in Stone to Flesh reproduction. */
     extern void StoneToFleshProbe(Player *p);
     StoneToFleshProbe(pp);
