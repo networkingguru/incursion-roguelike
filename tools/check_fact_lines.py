@@ -18,6 +18,8 @@ Rules, per staged tools/check_* file (top level of tools/ only):
   R5  a header line the owner has not approved cannot be added or changed.
 A one-use pass file, minted by tools/fact_exempt_pass.py, lets one staged blob
 through; the run that uses it deletes it.
+--worktree judges uncommitted work: changed and untracked tools/check_* files,
+read from disk; a matching pass lets the file through and is not deleted.
 
 Self-test: python3 tools/check_fact_lines.py --selftest
 """
@@ -105,7 +107,19 @@ def judge(path, text, head_text):
     return reasons
 
 
-def main():
+def worktree_paths():
+    """Check files changed against HEAD (staged or not) plus untracked ones."""
+    if git(["rev-parse", "-q", "--verify", "HEAD"]).returncode == 0:
+        names = git_out(["diff", "HEAD", "--name-only", "-z",
+                         "--diff-filter=ACMR"]).split("\0")
+    else:
+        names = git_out(["ls-files", "--cached", "-z"]).split("\0")
+    names += git_out(["ls-files", "--others", "--exclude-standard",
+                      "-z"]).split("\0")
+    return list(dict.fromkeys(p for p in names if CHECK_RE.match(p)))
+
+
+def main(worktree=False):
     try:
         git_out(["rev-parse", "--git-dir"])
         merge_head = git_out(["rev-parse", "--git-path", "MERGE_HEAD"]).strip()
@@ -117,21 +131,35 @@ def main():
             return 0
         common = git_out(["rev-parse", "--git-common-dir"]).strip()
         passdir = os.path.join(os.path.abspath(common), "fact-exempt")
-        names = git_out(["diff", "--cached", "--name-only", "-z",
-                         "--diff-filter=ACMR"]).split("\0")
-        paths = [p for p in names if CHECK_RE.match(p)]
+        if worktree:
+            paths = worktree_paths()
+        else:
+            names = git_out(["diff", "--cached", "--name-only", "-z",
+                             "--diff-filter=ACMR"]).split("\0")
+            paths = [p for p in names if CHECK_RE.match(p)]
         reasons, used = [], []
         for p in paths:
-            text = git_out(["show", ":" + p])
+            if worktree:
+                try:
+                    with open(p, encoding="utf-8", errors="replace") as f:
+                        text = f.read()
+                except OSError as e:
+                    raise Unmeasurable("cannot read %s: %s" % (p, e))
+            else:
+                text = git_out(["show", ":" + p])
             hr = git(["show", "HEAD:" + p])
             head = hr.stdout.decode("utf-8", "replace") if hr.returncode == 0 else None
             why = judge(p, text, head)
             if not why:
                 continue
-            sha = git_out(["rev-parse", ":" + p]).strip()
+            if worktree:
+                sha = git_out(["hash-object", p]).strip()
+            else:
+                sha = git_out(["rev-parse", ":" + p]).strip()
             ticket = os.path.join(passdir, sha)
             if os.path.isfile(ticket):
-                used.append(ticket)
+                if not worktree:
+                    used.append(ticket)
             else:
                 reasons.extend(why)
     except Unmeasurable as e:
@@ -187,8 +215,8 @@ def selftest():
         r = g(repo, "commit", "-q", "--no-verify", "-m", "x")
         assert r.returncode == 0, r.stderr
 
-    def run(repo):
-        r = subprocess.run([sys.executable, me], cwd=repo, env=env,
+    def run(repo, *args):
+        r = subprocess.run([sys.executable, me] + list(args), cwd=repo, env=env,
                            capture_output=True, text=True)
         return r.returncode, r.stderr
 
@@ -333,6 +361,55 @@ def selftest():
         case("R5 refusal stderr has no 'exempt'", False,
              "exempt" in run(repo)[1].lower())
 
+        # --worktree: uncommitted work, read from disk.
+        W = "--worktree"
+        bad = "#!/bin/sh\necho hi\n"
+
+        repo = mk()
+        put(repo, "README", "x\n")
+        commit(repo)
+        put(repo, CK, bad, stage=False)
+        case("worktree: untracked non-conforming check", 1, run(repo, W)[0])
+        case("  same file, default mode (nothing staged)", 0, run(repo)[0])
+
+        repo = mk()
+        put(repo, CK, good)
+        commit(repo)
+        put(repo, CK, bad, stage=False)
+        case("worktree: committed check modified on disk, fact dropped", 1,
+             run(repo, W)[0])
+
+        repo = mk()
+        put(repo, "README", "x\n")
+        commit(repo)
+        put(repo, CK, good, stage=False)
+        case("worktree: untracked conforming check", 0, run(repo, W)[0])
+
+        repo = mk()
+        put(repo, CK, good)
+        put(repo, CK, bad, stage=False)
+        case("worktree: staged good, disk bad -> disk judged", 1, run(repo, W)[0])
+
+        repo = mk()
+        put(repo, "README", "x\n")
+        commit(repo)
+        put(repo, CK, bad, stage=False)
+        h = g(repo, "hash-object", CK).stdout.strip()
+        p = os.path.join(repo, ".git", "fact-exempt", h)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w") as f:
+            f.write(CK + "\n")
+        case("worktree: non-conforming file with a pass", 0, run(repo, W)[0])
+        case("  pass file kept", True, os.path.exists(p))
+
+        repo = mk()
+        put(repo, "README", "x\n")
+        commit(repo)
+        put(repo, "tools/sub/check_x.sh", bad, stage=False)
+        put(repo, "tools/foo.sh", bad, stage=False)
+        case("worktree: tools/sub/check_x.sh and tools/foo.sh not read", 0,
+             run(repo, W)[0])
+
         case("not a git repo exits 2", 2,
              subprocess.run([sys.executable, me], cwd=work, env=env,
                             capture_output=True).returncode)
@@ -363,4 +440,4 @@ def selftest():
 if __name__ == "__main__":
     if "--selftest" in sys.argv[1:]:
         sys.exit(selftest())
-    sys.exit(main())
+    sys.exit(main("--worktree" in sys.argv[1:]))
