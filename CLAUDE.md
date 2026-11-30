@@ -28,6 +28,10 @@ outlives the worktree. `tools/README.md` §6, Instruments, gives the details.
 Never run the binary directly. `tools/headless.sh` gives a run its own `save/`
 and `logs/`, so an unattended session cannot destroy a real character.
 
+A new check MUST read message text from `logs/messages.log` in the run
+directory, not from screen dumps. Each line holds one game message: the game
+turn, a TAB, and the text. Existing checks are not migrated.
+
 Every harness run MUST name its settings. `tools/headless.sh` exits 2 when
 `INCURSION_OPTIONS` is unset, because settings change what a seeded session
 does: e4a6499 measured one flipped option byte taking `dive.keys` on seed 4242
