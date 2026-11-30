@@ -1,0 +1,50 @@
+# inc-5hv9h: the scene tools/check_message_log.sh plays, with and without "-- more --" prompts.
+# A loaded orc priest meets a frost giant with no gear. The giant strikes several times a turn, and the check
+# forces the d20 and the damage dice, so each strike prints the same three lines (attack roll, damage roll,
+# the blow). With Automatically clear "-- more --" off, one turn's lines overflow the message window and the
+# game stops for a key. @while sends SPACE only while the prompt shows, so these keys are the same with the
+# option on and off. A @dump before each @while captures the screen a prompt stops on.
+@dump:arrival
+@while "more --" SPACE
+w
+@while "Enter wizard mode" y
+@until "Wizard Mode Options" w
+ESC
+
+w
+@choose "Genocide Everything"
+
+w
+@choose "Monster Summoning"
+@choose "Giants"
+@choose "frost giant"
+RIGHT ENTER
+@until "HP:" ESC
+@dump:summoned
+@while "more --" SPACE
+@while "Die?" n
+.
+@dump:turn1
+@while "more --" SPACE
+@while "Die?" n
+.
+@dump:turn2
+@while "more --" SPACE
+@while "Die?" n
+.
+@dump:turn3
+@while "more --" SPACE
+@while "Die?" n
+.
+@dump:turn4
+@while "more --" SPACE
+@while "Die?" n
+.
+@dump:turn5
+@while "more --" SPACE
+@while "Die?" n
+.
+@dump:turn6
+@while "more --" SPACE
+@while "Die?" n
+@quit
