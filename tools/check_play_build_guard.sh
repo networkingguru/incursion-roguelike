@@ -33,15 +33,15 @@ mkdir -p "$W/Incursion-inc-pu6v" "$W/Incursion-inc-pu6v.5" "$W/Incursion-other" 
 ln -s "$W/Incursion-inc-pu6v" "$W/link-elsewhere" || exit 2
 
 # run <script-source> <dir> [KEY=VAL]: copy the script into dir, run it, set
-# RC and OUT. Runs from the physical dir through the given path.
+# RC and LOG. Runs from the physical dir through the given path.
 run() {
     local src="$1" dir="$2"; shift 2
     cp -f "$src" "$dir/build_macos.sh" || exit 2
-    OUT="$(cd "$dir" && env -u INCURSION_PLAY_BUILD -u INCURSION_FAST_PROBE "$@" BACKEND=posix \
+    LOG="$(cd "$dir" && env -u INCURSION_PLAY_BUILD -u INCURSION_FAST_PROBE "$@" BACKEND=posix OUT="$W/private-out" EXTRA_CXXFLAGS=-DPLAY_BUILD_GUARD_CHECK \
         bash ./build_macos.sh 2>&1 < /dev/null)"
     RC=$?
 }
-refused() { [ "$RC" = 4 ] && grep -q 'build: REFUSED' <<< "$OUT"; }
+refused() { [ "$RC" = 4 ] && grep -q 'build: REFUSED' <<< "$LOG"; }
 
 if [ "${1:-}" = "--selftest" ]; then
     CP="$W/stripped.sh"
@@ -69,7 +69,7 @@ run "$SRC" "$W/Incursion-inc-pu6v.5" FOO=1;                  expect "(c) Incursi
 run "$SRC" "$W/Incursion-other" FOO=1;                       expect "(d) Incursion-other" past
 # (e) the script is copied into the target through the symlink and run from it.
 cp -f "$SRC" "$W/link-elsewhere/build_macos.sh" || exit 2
-OUT="$(cd "$W/link-elsewhere" && env -u INCURSION_PLAY_BUILD -u INCURSION_FAST_PROBE BACKEND=posix bash ./build_macos.sh 2>&1 < /dev/null)"; RC=$?
+LOG="$(cd "$W/link-elsewhere" && env -u INCURSION_PLAY_BUILD -u INCURSION_FAST_PROBE BACKEND=posix OUT="$W/private-out" EXTRA_CXXFLAGS=-DPLAY_BUILD_GUARD_CHECK bash ./build_macos.sh 2>&1 < /dev/null)"; RC=$?
 expect "(e) symlink to Incursion-inc-pu6v" refused
 [ "$fail" = 0 ] && { echo "PASS"; exit 0; }
 exit 1
