@@ -143,6 +143,7 @@ INCURSION_MAP_AUDIT	pre-registry	-
 INCURSION_MAP_PROBE	pre-registry	-
 INCURSION_MAP_STREAM	inc-10v7f	random stream used for the first map of a built fixture
 INCURSION_MAX_KEYS	pre-registry	-
+INCURSION_MESSAGE_LOG	inc-5hv9h	non-empty makes the game write every message with its turn to logs/messages.log; set by tools/headless.sh
 INCURSION_MONINIT_PROBE	pre-registry	-
 INCURSION_MONSTER_DISARM_PROBE	inc-procw	a handless and a mindless monster plan and throw no disarm; a monster with hands and a mind plans one (tools/check_monster_disarm.sh)
 INCURSION_MONSTER_FEAT_PROBE	pre-registry	-

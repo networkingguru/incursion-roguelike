@@ -167,6 +167,15 @@ Everything else is a diagnostic, a packaging step, or superseded.
 `headless.sh` prints a fixed report after every session. The words are not
 self-explanatory.
 
+**`logs/messages.log`** — every message the game adds to the message window, in
+order, one per line as `<game turn>` TAB `<text>`, with the color codes removed
+(bead inc-5hv9h). `headless.sh` sets `INCURSION_MESSAGE_LOG=1`; the SDL build
+sets nothing and writes no file. The log holds a message that a `-- more --`
+prompt cleared or that scrolled off before any screen dump, and it is the same
+with `Automatically clear "-- more --"` on and off. A new check reads message
+text from this file, not from a screen dump. Existing checks keep reading
+screens and are not migrated. `tools/check_message_log.sh` proves the file.
+
 **`ended: NO GAMEPLAY`** — the run never entered a map, so it measured nothing.
 `Game::Play` writes `logs/session.log` on the first completed turn, so that file
 exists if and only if the session reached gameplay (`headless.sh:231-232`). When
@@ -803,6 +812,7 @@ A new check adds its row to this table, in alphabetical order.
 | `check_menu_page_arrows.sh` | Does the RIGHT arrow page a long selection menu forward, so a Steam Deck player who has a stick but no Tab key can reach a row on the second page and still pick it? | LIVE |
 | `check_menu_value.sh` | Does a script menu give back the same object handle it was handed, above the 16-bit line? | LIVE |
 | `check_minor_drain_touch.sh` | Does Minor Drain, now a touch spell, refuse a distant target and a bare square, and still fire its heal on a successful touch? `tools/keys/minor-drain-touch.keys` places a goblin out of melee reach, casts, then closes and bump-attacks until the touch-only `A_TUCH` message lands; the no-prompt refusal itself is proved structurally by `check_line_of_fire_effects.sh`. | LIVE |
+| `check_message_log.sh` | Does a `headless.sh` run write every game message, in order with its turn, to `logs/messages.log`, including one a `-- more --` prompt cleared and one that no screen dump shows, and is the log the same with the prompt option on and off (inc-5hv9h)? A scripted priest meets a summoned frost giant with every blow forced to miss; the check plays the scene twice, differing only in the `OPT_AUTOMORE` byte of the settings copy. Exit 2 when no prompt showed. | LIVE |
 | `check_mirrored_lane.sh` | Does a `mirrored` bead stay off everything that WRITES to GitHub, while its open or closed state is still reconciled? Drives the real `sync_issues.sh` with `bd` and `gh` stubbed, then reads the id list handed to `bd github sync`. A regression here silently replaces an outside reporter's issue body with ours. `--selftest` proves the check bites. | LIVE |
 | `check_module_rebuild.sh` | Does an ordinary build put this tree's scripts into the game, while an instrumented build still leaves the module alone? | LIVE |
 | `check_monk_mode_text.sh` | Does the Monk Preferred Attack Form option text (`OPT_MONK_MODE`, `src/Tables.cpp`) describe NATURAL mode's bonus as damage only, matching `ListAttacks`, rather than the speed bonus it promised before? | LIVE |
