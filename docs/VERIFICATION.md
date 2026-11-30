@@ -122,6 +122,13 @@ run the binary directly: a bare run reads and can write the owner's real `save/`
 `INCURSION_SEED` pins the run, so two runs of one seed play the same game. Every
 measurement in this project rests on that.
 
+`tools/headless.sh` also writes `logs/messages.log` in the run directory: every
+message the game adds to the message window, in order, one per line as the game
+turn, a TAB and the text, whether or not a `-- more --` prompt cleared it or it
+scrolled off before a screen dump. A new check reads message text from that file
+and not from a screen dump. Existing checks are not migrated.
+`tools/check_message_log.sh` proves the file.
+
 `tools/soak.sh` runs many seeds and groups the complaints by message rather than
 by session.
 
