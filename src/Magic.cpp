@@ -39,6 +39,9 @@
 
 #include "Incursion.h"
 #include "HideCheck.h"
+
+/* inc-nxuus: the forced damage-die roll of src/Fight.cpp (INCURSION_FORCE_DAMAGE_ROLL), also used by spell damage. */
+extern int16 ForcedDmgRoll(Dice &d);
 #include <memory>
 
 /* inc-8vxk6: opt-in dead-target oracle hooks; see FieldDeadTargetProbe. */
@@ -737,7 +740,7 @@ int16 EffectDuration(TEffect *te, int casterLev, uint32 MM, bool mystic) {
          in the same order. */
       auto dmgRoll = [&]() -> int16 {
           if (!CreationWindowOpen() || g_unstatedDepth > 0 || e.Dmg.Number == 0)
-              return e.Dmg.Roll();
+              return ForcedDmgRoll(e.Dmg);
           CreationScope effectScope(NAME(e.eID), 0);
           /* Dice::Roll(): |Number| dice of Sides (0 sides counts 1), then the bonus; a
              positive Number floors at 0, a negative one subtracts the bonus and caps at 0. */
@@ -745,7 +748,7 @@ int16 EffectDuration(TEffect *te, int casterLev, uint32 MM, bool mystic) {
           int32 lo = dice, hi = dice * face;
           if (e.Dmg.Number > 0) { lo = max(0, lo + e.Dmg.Bonus); hi = max(0, hi + e.Dmg.Bonus); }
           else { lo = min(0, lo - e.Dmg.Bonus); hi = min(0, hi - e.Dmg.Bonus); }
-          return (int16)SourcedRoll(CK_EFFECT_ROLL, [&]() -> int32 { return e.Dmg.Roll(); },
+          return (int16)SourcedRoll(CK_EFFECT_ROLL, [&]() -> int32 { return ForcedDmgRoll(e.Dmg); },
               NULL, CreationRange(lo, hi));
       };
       auto rollDamage = [&]() {

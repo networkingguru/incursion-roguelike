@@ -14,6 +14,7 @@
 extern void LOFSetForcedSaveThrowRoll(int8 r);
 extern void LOFClearForcedSaveThrowRoll();
 extern void LOFSetForcedRoll(int8 r);
+extern void SetForceDamageRoll(int8 n);
 
 namespace {
 
@@ -377,36 +378,33 @@ void FireItemsProbe(Player *p) {
     }
 
     /* resistance: the leather armour takes (damage - hardness) once. Level 8
-       rolls 8d6, at most 48, and the armour holds 56 points. */
+       rolls 8d6; every die is forced to show 5 (SetForceDamageRoll), so the damage is
+       40 and beats the absorb limit 10 + 2*vArm that a resisting victim absorbs
+       completely on a percent roll. The player has 31 hit points plus a 16-point pool,
+       47 in all (the 10000 above is capped), so 40 cannot kill. The armour holds 56 points. */
     SetLevel(k, 8);
+    SetForceDamageRoll(5);
     {
         const char *name[5] = { "resist_none", "resist_flagged", "resist_innate", "resist_both", "resist_immune" };
         for (int c = 0; c < 5; ++c) {
-            /* A resisted hit of 20 or less can be absorbed whole by the engine's
-               AbsorbTable roll, so the player takes nothing. Each case but the immune
-               one redresses and recasts until the player takes damage (up to 40 tries). */
-            const int maxTries = c == 4 ? 1 : 40;
-            int tries = 0;
-            for (; tries < maxTries; ++tries) {
-                if (!Dress(p, pack, armor, weapon, scroll, 1, true, &inPack)) {
-                    Error("FIRE_ITEMS INCONCLUSIVE dress resist"); goto Done;
-                }
-                p->RemoveStati(RESIST);
-                p->RemoveStati(IMMUNITY);
-                if (c == 1 || c == 3) p->GainPermStati(RESIST, NULL, SS_MISC, AD_FIRE, 5, eres);
-                if (c == 2 || c == 3) p->GainPermStati(RESIST, NULL, SS_MISC, AD_FIRE, 5, 0);
-                if (c == 4) p->GainPermStati(IMMUNITY, NULL, SS_MISC, AD_FIRE, 0, 0);
-                p->cHP = p->mHP + p->GetAttr(A_THP);
-                gHP0 = (int)p->cHP;
-                snprintf(xb, sizeof xb, " gear=%d tries=%d", (int)p->GearResistLevel(AD_FIRE), tries + 1);
-                Cast(mp, k, fire, 1);
-                if (Lost(p) > 0) break;
+            if (!Dress(p, pack, armor, weapon, scroll, 1, true, &inPack)) {
+                Error("FIRE_ITEMS INCONCLUSIVE dress resist"); goto Done;
             }
+            p->RemoveStati(RESIST);
+            p->RemoveStati(IMMUNITY);
+            if (c == 1 || c == 3) p->GainPermStati(RESIST, NULL, SS_MISC, AD_FIRE, 5, eres);
+            if (c == 2 || c == 3) p->GainPermStati(RESIST, NULL, SS_MISC, AD_FIRE, 5, 0);
+            if (c == 4) p->GainPermStati(IMMUNITY, NULL, SS_MISC, AD_FIRE, 0, 0);
+            p->cHP = p->mHP + p->GetAttr(A_THP);
+            gHP0 = (int)p->cHP;
+            snprintf(xb, sizeof xb, " gear=%d", (int)p->GearResistLevel(AD_FIRE));
+            Cast(mp, k, fire, 1);
             Report(name[c], Lost(p), xb);
         }
         p->RemoveStati(RESIST);
         p->RemoveStati(IMMUNITY);
     }
+    SetForceDamageRoll(0);
 
     /* spill: a pack with one hit point left burns up and drops its scroll. */
     SetLevel(k, 4);
@@ -693,6 +691,7 @@ void FireItemsProbe(Player *p) {
     }
 
 Done:
+    SetForceDamageRoll(0);
     Error("FIRE_ITEMS done");
     p->Options[OPT_AUTOMORE] = more;
     theGame->PlayMode = playing;
