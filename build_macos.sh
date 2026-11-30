@@ -26,6 +26,17 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT"
 
+# >>> play-build guard
+# The bare epic worktree feeds Brian's play builds; a session builds in its own
+# bead worktree instead (inc-i7fmc). Exit 4 is this guard's alone.
+if [ "$(basename "$(pwd -P)")" = "Incursion-inc-pu6v" ] && [ "${INCURSION_PLAY_BUILD:-}" != 1 ]; then
+    echo "build: REFUSED. This is the shared epic worktree that Brian's play builds come from (inc-i7fmc)." >&2
+    echo "    A session MUST build in its own bead worktree: tools/worktree.sh <bead-id> inc-pu6v" >&2
+    echo "    INCURSION_PLAY_BUILD=1 is only for a \"rebuild my bins\" request. Nothing was built." >&2
+    exit 4
+fi
+# <<< play-build guard
+
 # Refuse to compile a tree whose stored values or saved names collide (inc-cjos0
 # phase 7e, F10: a hand merge of two branches runs no hook and no gate, so this is
 # the one step every build passes). Exit 2 means "could not measure" (no master
