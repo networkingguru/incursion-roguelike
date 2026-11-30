@@ -7231,6 +7231,96 @@ void Player::MigrateSpellFlagsRev5() {
     /* The caller runs SpellFlagProbe once after every migration in this load. */
 }
 
+/* SpellsLearned as rule 4 of the revision-6 migration counts it: one per held,
+   non-granted, non-domain spell, at the level of its source's row (lowest if
+   several). */
+void Player::RecountSpellsLearned(LearnableSpell *ls) {
+    int16 i, best;
+    int32 sn;
+    uint32 kind;
+
+    for (i = 0; i < 10; i++)
+        SpellsLearned[i] = 0;
+    for (sn = 0; sn <= MAX_SPELLS; sn++) {
+        uint32 f = Spells[sn];
+        if (!(f & SP_KNOWN) || (f & (SP_GRANTED | SP_DOMAIN | SP_INHERENT)))
+            continue;
+        kind = f & (SP_ARCANE | SP_DIVINE | SP_PRIMAL | SP_BARDIC);
+        if (!kind)
+            continue;
+        best = -1;
+        for (i = 0; ls[i].spID; i++) {
+            if (theGame->SpellNum(ls[i].spID) != sn)
+                continue;
+            if (ls[i].Type != kind)
+                continue;
+            if (best < 0 || ls[i].Level < best)
+                best = ls[i].Level;
+        }
+        if (best >= 1 && best <= 9)
+            SpellsLearned[best-1]++;
+    }
+}
+
+/* inc-i2b3n: runs on every load. The Ranger's SPELL_ACCESS stati (saved with
+   the character, granted once at level-up) is divine, not bardic. A spell held
+   as bardic that no Bard row grants but a divine row does is held as divine
+   (only when this load flipped that status, never a Lore gift),
+   pending, so the first rest changes nothing. A spell a Bard row still grants
+   stays bardic. */
+void Player::ReconcileBardicToDivine() {
+    int32 sn;
+    int16 i;
+    bool moved = false;
+    rID ranger = FIND("Ranger");
+    LearnableSpell *ls;
+
+    StatiIterNature(this, SPELL_ACCESS)
+        if (S->Source == SS_CLAS && S->Val == SP_BARDIC && S->eID == ranger) {
+            S->Val = SP_DIVINE;
+            moved = true;
+        }
+    StatiIterEnd(this)
+    if (!moved)
+        return;     /* only an old-save ranger has spells to move */
+    moved = false;
+    ls = CalcSpellAccess();
+
+    for (sn = 0; sn <= MAX_SPELLS; sn++) {
+        bool hasBardic = false, hasDivine = false;
+        if (!(Spells[sn] & SP_BARDIC) ||
+            (Spells[sn] & (SP_GRANTED | SP_DOMAIN | SP_INHERENT)))
+            continue;
+        for (i = 0; ls[i].spID; i++) {
+            if (theGame->SpellNum(ls[i].spID) != sn)
+                continue;
+            if (ls[i].Type == SP_BARDIC) hasBardic = true;
+            if (ls[i].Type == SP_DIVINE) hasDivine = true;
+        }
+        if (hasBardic || !hasDivine)
+            continue;
+        /* a temporary Lore gift is bardic by design: leave it */
+        {
+            bool gift = false;
+            rID lore[2] = { FIND("Aiswin's Lore"), FIND("Maeve's Lore") };
+            StatiIterNature(this, EFF_FLAG1)
+                for (i = 0; i < 2; i++)
+                    if (lore[i] && S->eID == lore[i] && S->Val == sn)
+                        gift = true;
+            StatiIterEnd(this)
+            if (gift)
+                continue;
+        }
+        Spells[sn] &= ~SP_BARDIC;
+        Spells[sn] |= SP_DIVINE | SpellPendBit(SP_DIVINE);
+        SpellSyncKnown(&Spells[sn]);
+        moved = true;
+    }
+    if (moved)
+        RecountSpellsLearned(ls);
+    free(ls);
+}
+
 /* inc-4999 revision-6 migration. Revision 6 redefines a kind bit (SP_ARCANE,
    SP_DIVINE, SP_PRIMAL, SP_BARDIC) in Player::Spells[] to mean "held from that
    source" and tracks pending per source (SP_PENDING arcane, SP_PEND_DIV,

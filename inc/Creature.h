@@ -1622,6 +1622,8 @@ class Player: public Character
       bool HasBookFor(int16 sn);
       void MigrateSpellFlagsRev5();
       void MigrateSpellFlagsRev6();
+      void ReconcileBardicToDivine();
+      void RecountSpellsLearned(LearnableSpell *ls);
       /* Diagnostic behind INCURSION_SPELLFLAG_PROBE: one errors.log line per
          known spell plus a summary. Called at the end of the migration and
          once after every load (migrated or not). */

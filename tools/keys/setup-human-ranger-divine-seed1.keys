@@ -1,0 +1,45 @@
+# Prepares the built fixture human-ranger-divine-seed1 for tools/check_ranger_divine.sh (bd inc-i2b3n).
+# A fixture holds only the created character (ruling V7-1), so the check makes this state: wizard mode on with
+# Auto-Identify Items and Free Advancement; the Human Ranger raised from level 1 to Ranger 4 (three G presses; each
+# takes the first attribute bonus and the first feat, and dismisses the spell list as offered); every monster gone
+# at depth 2, so a full rest can run.
+@while "more --" SPACE
+w
+@while "Enter wizard mode" y
+@until "Wizard Mode Options" w
+@choose "Wizard Mode Switches"
+DOWN SPACE              # Auto-Identify Items
+DOWN SPACE              # Free Advancement
+ESC
+
+d
+G
+@while "Bonus To Which Attribute" a
+@while "You feel stronger" SPACE
+@while "Choose a feat" a
+@while "Learn Spells: Level" ESC
+G
+@while "Bonus To Which Attribute" a
+@while "You feel stronger" SPACE
+@while "Choose a feat" a
+@while "Learn Spells: Level" ESC
+G
+@while "Bonus To Which Attribute" a
+@while "You feel stronger" SPACE
+@while "Choose a feat" a
+@while "Learn Spells: Level" ESC
+@expect "Class  Ranger 4 "
+ESC
+
+w
+@choose "Genocide Everything"   # a hostile in view turns the first search into a prompt
+@until "HP:" ESC
+s                       # one real turn: this counts as a session (exit 5 otherwise)
+w
+@choose "Ascend / Descend Depth"
+"2" ENTER
+@while "You fall" ENTER
+@until "HP:" ESC
+@until "Genocide Everything" w
+@choose "Genocide Everything"
+@until "HP:" ESC

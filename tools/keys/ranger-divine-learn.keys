@@ -1,0 +1,35 @@
+# bd inc-i2b3n: a Ranger learns a spell, rests, then swaps it. Read by tools/check_ranger_divine.sh (case A).
+#   INCURSION_LOAD=human-ranger-divine-seed1 INCURSION_SPELLFLAG_PROBE=1
+# Step 1: open Learn Spells, mark the first row (Alarm), confirm, rest: Alarm becomes held.
+# Step 2: open Learn Spells again, unmark Alarm, mark the second row (Arrow Mind), confirm; the swap waits for the rest.
+@include setup-human-ranger-divine-seed1.keys
+d
+L
+@dump:learn-open
+SPACE
+@dump:learn-marked
+ENTER
+ENTER
+@until "HP:" ESC
+z
+y
+@while "-- more --" SPACE
+@dump:after-rest-1
+d
+L
+@dump:learn-again
+SPACE
+DOWN
+SPACE
+@dump:learn-swapped
+ENTER
+ENTER
+@until "HP:" ESC
+@dump:before-rest-2
+@until "Genocide Everything" w   # a new hostile came into view during the first rest
+@choose "Genocide Everything"
+@until "HP:" ESC
+z
+y
+@while "-- more --" SPACE
+@dump:after-rest-2
