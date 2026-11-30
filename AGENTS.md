@@ -35,6 +35,7 @@ This section binds every implementer Claude dispatches. Claude plans and reviews
 - Run NO `bd`; do not open/close/claim/annotate issues.
 - Stay in scope: no spec/plan edits unless told; no unrelated formatting changes; if the spec/plan is wrong, say so with evidence, don't implement what you believe wrong.
 - Report every deletion separately from additions.
+- A new `tools/check_*` file needs a row under `### The regression checks` in `tools/README.md` valid `# fact:` lines and a `# gate: <tier>` line. LAST step: run `tools/fast_checks.sh` and `python3 tools/check_fact_lines.py --worktree`, fix every failure, re-run, report the result (expected: a sandboxed `UNMEASURED check_upstream_label.sh`, and a `check_worktree_untracked.sh` FAIL naming only your new `tools/` files).
 History: docs/rules-history/AGENTS.md#if-you-are-codex.
 
 ## Marking base-code bugs
