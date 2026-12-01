@@ -28,7 +28,7 @@ export INCURSION_LOAD=tools/fixtures/chars/orc-mage-seed1-opt0822.char
 
 # The mutation removes the drain: Monster::Wield no longer lowers the stati.
 check_mutation src/Inv.cpp \
-'theGame->InPlay() && opposesAlignmentOf(e.EItem)' \
+'theGame->InPlay() && m && opposesAlignmentOf(e.EItem)' \
 'false && opposesAlignmentOf(e.EItem)'
 
 export INCURSION_MONWIELD_PROBE=1
