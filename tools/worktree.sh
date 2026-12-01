@@ -58,9 +58,10 @@ WORKTREE_PARENT="$(dirname "$ROOT")"
 WORKTREE_PREFIX="Incursion-"
 
 # The branch every bead starts from: the one line of tools/trunk_branch when that
-# file holds a name, else master. Not origin/master: the remote is not always
-# reachable. A second argument names another base and wins over the file, e.g.
-# `master`. --take-over may appear anywhere after the bead id; the other
+# file holds a name, else master. When that branch is missing or already merged
+# into master, the base is master (one line on stderr says which). Not
+# origin/master: the remote is not always reachable. A second argument names
+# another base and wins over the file, e.g. `master`. --take-over may appear anywhere after the bead id; the other
 # positional argument is the base. Rule: .claude/rules/epic-branches.md,
 # entry epic-is-the-trunk.
 BASE_BRANCH="master"
@@ -79,6 +80,17 @@ for arg in "${@:2}"; do
         *) if [ "$BASE_SEEN" -eq 0 ]; then BASE_BRANCH="$arg"; BASE_SEEN=1; TRUNK_FROM_FILE=0; fi ;;
     esac
 done
+# The trunk applies only while it exists and holds work master lacks. A trunk that
+# is an ancestor of master (landed) or a missing branch falls back to master.
+if [ "$TRUNK_FROM_FILE" -eq 1 ]; then
+    if ! git -C "$ROOT" show-ref --verify --quiet "refs/heads/$BASE_BRANCH"; then
+        echo "worktree.sh: tools/trunk_branch names $BASE_BRANCH, which does not exist; using master" >&2
+        BASE_BRANCH="master"; TRUNK_FROM_FILE=0
+    elif git -C "$ROOT" merge-base --is-ancestor "$BASE_BRANCH" master; then
+        echo "worktree.sh: tools/trunk_branch names $BASE_BRANCH, which master already contains; using master" >&2
+        BASE_BRANCH="master"; TRUNK_FROM_FILE=0
+    fi
+fi
 
 die()  { echo "$1" >&2; exit 1; }
 cannot() { echo "INCONCLUSIVE: $1" >&2; exit 2; }
@@ -252,7 +264,9 @@ STUB
     git -C "$rep" config user.email test@example.invalid || return 1
     git -C "$rep" config user.name "worktree selftest" || return 1
     git -C "$rep" commit -q --allow-empty -m base || return 1
-    git -C "$rep" branch epicx || return 1
+    git -C "$rep" checkout -q -b epicx || return 1
+    git -C "$rep" commit -q --allow-empty -m epicwork || return 1
+    git -C "$rep" checkout -q master || return 1
     printf 'epicx\n' > "$rep/tools/trunk_branch" || return 1
     cp "$SCRIPT" "$rep/tools/worktree.sh" || return 1
     cat > "$tmp/bin/bd" <<'STUB'
@@ -271,11 +285,20 @@ STUB
     cfg="$(git -C "$rep" config --get branch.inc-sltwo.incursionBase)"
     [ "$status" -eq 0 ] && [ "$cfg" = "master" ] \
         || { rm -rf "$tmp"; echo "SELFTEST FAIL: an explicit master did not win over tools/trunk_branch (status $status, base '$cfg'): $out"; return 1; }
+    # inc-vchm5: a trunk already merged into master, or a missing trunk, falls back to master.
+    git -C "$rep" merge -q --no-ff epicx -m merge-epicx || { rm -rf "$tmp"; return 1; }
+    out="$(PATH="$tmp/bin:$PATH" "$rep/tools/worktree.sh" inc-sltmerged 2>&1)"; status=$?
+    cfg="$(git -C "$rep" config --get branch.inc-sltmerged.incursionBase)"
+    [ "$status" -eq 0 ] && [ "$cfg" = "master" ] \
+        || { rm -rf "$tmp"; echo "SELFTEST FAIL: a trunk merged into master did not fall back to master (status $status, base '$cfg'): $out"; return 1; }
+    case "$out" in *"tools/trunk_branch"*) ;; *) rm -rf "$tmp"; echo "SELFTEST FAIL: the merged-trunk fallback did not name tools/trunk_branch: $out"; return 1;; esac
     printf 'no-such-trunk\n' > "$rep/tools/trunk_branch" || return 1
     out="$(PATH="$tmp/bin:$PATH" "$rep/tools/worktree.sh" inc-sltthree 2>&1)"; status=$?
+    cfg="$(git -C "$rep" config --get branch.inc-sltthree.incursionBase)"
     rm -rf "$tmp"
-    [ "$status" -eq 2 ] || { echo "SELFTEST FAIL: a missing trunk branch returned $status, expected 2: $out"; return 1; }
-    case "$out" in *"tools/trunk_branch"*) ;; *) echo "SELFTEST FAIL: a missing trunk branch did not name tools/trunk_branch: $out"; return 1;; esac
+    [ "$status" -eq 0 ] && [ "$cfg" = "master" ] \
+        || { echo "SELFTEST FAIL: a missing trunk branch did not fall back to master (status $status, base '$cfg'): $out"; return 1; }
+    case "$out" in *"tools/trunk_branch"*) ;; *) echo "SELFTEST FAIL: the missing-trunk fallback did not name tools/trunk_branch: $out"; return 1;; esac
 
     echo "SELFTEST PASS"
     return 0
