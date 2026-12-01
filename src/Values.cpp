@@ -243,25 +243,25 @@ tm:
 
 int8 MonGoodSaves(int8 MType);
 
-/* The lower bound for a creature's unarmed and natural attack speed.
+/* The base speed of a creature's unarmed and natural attacks.
 
      Incursion gives every weapon a speed rating in the data files and gives
    unarmed and natural attacks none, so a monk's fists are slower than the
-   nunchaku in his pack and a lizardfolk's claws are slower than a dagger. The
-   OPT_NATURAL_SPEED switch corrects that: a creature that can hold a weapon
-   cannot attack faster by adding the mass of that weapon to its limb, so the
-   empty limb sets the upper bound and must never be the slower of the two.
+   nunchaku in his pack. With OPT_NATURAL_SPEED, a creature that can hold a
+   weapon starts its empty limb at NATURAL_SPD_FLOOR, added in the
+   BONUS_NATURAL slot of A_SPD_BRAWL; every other bonus (Lightning Fists,
+   Flurry of Blows, class trickle) applies on top in the usual way.
      The test for "can hold a weapon" is the one Encounter.cpp:2700 already uses
    to decide whether a monster is given equipment. Creatures that fail it keep
-   the speeds their own entries specify, which range from 50% to 300%.
-     Returns the existing -15 clamp when the rule does not apply, so the call
-   sites stay a single max(). This is a deliberate balance change, not a fix to
-   a defect, and it MUST NOT carry a base-code marker. */
-static int16 NaturalSpeedFloor(Creature *c) {
+   the speeds their own entries specify.
+     Returns 0 when the rule does not apply. Bead inc-dydlv. This is a
+   deliberate balance change, not a fix to a defect, and it MUST NOT carry a
+   base-code marker. */
+static int16 NaturalSpeedBase(Creature *c) {
     if (!theGame->Opt(OPT_NATURAL_SPEED))
-        return -15;
+        return 0;
     if (!c->HasMFlag(M_HUMANOID) || c->HasMFlag(M_NOHANDS))
-        return -15;
+        return 0;
     return NATURAL_SPD_FLOOR;
     }
 
@@ -1353,9 +1353,9 @@ Restart:
        everything already accumulated -- the S_BRAWL base attack bonus, Strength,
        Weapon Finesse, Lightning Fists, Flurry of Blows, template modifiers --
        carries across intact. Placing it HERE rather than earlier is deliberate:
-       every one of those contributors runs above this line, and the only things
-       that touch the brawl track below it are the speed floors at the end of
-       CalcValues, which are handled there. */
+       every one of those contributors runs above this line. The natural speed
+       base (inc-dydlv) is added just before the copy so both fists carry it. */
+    StackBonus(BONUS_NATURAL, A_SPD_BRAWL, NaturalSpeedBase(this));
     bool twoFists = TwoFistFighting();
 
     if (twoFists) {
@@ -1613,15 +1613,10 @@ Restart:
         else
             thisp->KAttr[A_MOV]       = -20;
         thisp->KAttr[A_SPD_MELEE]   = max(-15,thisp->KAttr[A_SPD_MELEE]);
-        thisp->KAttr[A_SPD_BRAWL]   = max(NaturalSpeedFloor(this),thisp->KAttr[A_SPD_BRAWL]);
+        thisp->KAttr[A_SPD_BRAWL]   = max(-15,thisp->KAttr[A_SPD_BRAWL]);
         thisp->KAttr[A_SPD_ARCHERY] = max(-15,thisp->KAttr[A_SPD_ARCHERY]);
         thisp->KAttr[A_SPD_THROWN]  = max(-15,thisp->KAttr[A_SPD_THROWN]);
-        /* An off hand holding nothing is an empty limb, so it takes the same
-           floor the brawl track takes. Without this the two fists of one
-           character would swing at different speeds the moment
-           OPT_NATURAL_SPEED raised one of them. */
-        thisp->KAttr[A_SPD_OFFHAND] = max(twoFists ? NaturalSpeedFloor(this) : -15,
-                                          thisp->KAttr[A_SPD_OFFHAND]);
+        thisp->KAttr[A_SPD_OFFHAND] = max(-15,thisp->KAttr[A_SPD_OFFHAND]);
     } else {
         /* If you do not naturally have an attribute of 0, and are not about
         to die as a result of having that attribute at 0, set it to a minimum
@@ -1643,12 +1638,10 @@ Restart:
         else
             thisp->Attr[A_MOV]       = -20;
         thisp->Attr[A_SPD_MELEE]   = max(-15,thisp->Attr[A_SPD_MELEE]);
-        thisp->Attr[A_SPD_BRAWL]   = max(NaturalSpeedFloor(this),thisp->Attr[A_SPD_BRAWL]);
+        thisp->Attr[A_SPD_BRAWL]   = max(-15,thisp->Attr[A_SPD_BRAWL]);
         thisp->Attr[A_SPD_ARCHERY] = max(-15,thisp->Attr[A_SPD_ARCHERY]);
         thisp->Attr[A_SPD_THROWN]  = max(-15,thisp->Attr[A_SPD_THROWN]);
-        /* See the matching line in the KnownOnly branch above. */
-        thisp->Attr[A_SPD_OFFHAND] = max(twoFists ? NaturalSpeedFloor(this) : -15,
-                                         thisp->Attr[A_SPD_OFFHAND]);
+        thisp->Attr[A_SPD_OFFHAND] = max(-15,thisp->Attr[A_SPD_OFFHAND]);
 
         Creature *lead;
         if ((lead = getLeader()) && !isHalted)

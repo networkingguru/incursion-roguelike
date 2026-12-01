@@ -1,0 +1,18 @@
+# Load a built monk fixture, empty his hands, and photograph the character sheet.
+# Used by tools/check_lightning_fists_speed.sh (bead inc-dydlv).
+# src/Sheet.cpp hides the whole Brawl block while the Weapon Hand holds a
+# weapon, so the hands are emptied first (the steps of
+# setup-lizardfolk-monk-barehand-seed1.keys).
+
+s               # search: one real turn, so this counts as a session
+@while "more --" SPACE
+i                       # Inventory Mode
+b                       # Weapon Hand
+d                       # Drop
+@expect "Weapon Hand  :Empty"
+ESC                     # leave Inventory Mode
+
+d               # Display Character Sheet
+@expect "Brawl"
+@dump:sheet
+ESC             # leave the sheet
