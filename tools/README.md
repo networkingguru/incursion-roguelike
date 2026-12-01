@@ -77,6 +77,18 @@ and `logs/`, and with `mod/` and `lib/` symlinked in (`headless.sh:13-16`). It
 exists so that an unattended run cannot destroy a real character. Use it and
 never the binary directly (`headless.sh:56-59`).
 
+`INCURSION_RUNS_ROOT` moves that parent directory: when it is set, `headless.sh`,
+`build_fixture.sh` and `dump_save.sh` use it in place of `logs/runs/`. A check
+that names its own folder under `logs/runs/` ignores it; the nightly harness's
+`collect_garbage.sh` removes those folders after 60 days.
+`INCURSION_RUN_DIR` still wins over it. The gate sets it for each check, to a
+fresh `logs/check-runs/<check>.<gate pid>/`. A check that passes loses that
+folder. A check that fails keeps it as `logs/check-last-fail/<check>/`, which
+replaces the folder of the check's earlier failure, so a failing check holds at
+most one set of run folders. A later pass removes it. At start, a gate removes
+the `logs/check-runs/` folders of gates that no longer run. A hand run of a
+check leaves the variable unset and keeps writing to `logs/runs/`.
+
 The harness takes two environment variables as inputs beside the key script and
 the seed. `INCURSION_OPTIONS` is mandatory and names the settings file (Trap 2
 below). `INCURSION_LOAD` is optional and names a save file, and the session then

@@ -63,7 +63,7 @@ mkdir -p "$OUT" || exit 2
 OUT="$(cd "$OUT" && pwd)"
 
 OWN_RUN=1
-RUN="$ROOT/logs/runs/$(date +%Y%m%d-%H%M%S)-$$-build-$NAME"
+RUN="${INCURSION_RUNS_ROOT:-$ROOT/logs/runs}/$(date +%Y%m%d-%H%M%S)-$$-build-$NAME"
 if [ -n "${INCURSION_BUILD_RUN_DIR:-}" ]; then
     OWN_RUN=0
     RUN="$INCURSION_BUILD_RUN_DIR"
