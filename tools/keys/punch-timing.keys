@@ -1,0 +1,33 @@
+# Punch a frozen target 12 times and leave the timing in logs/messages.log.
+# Used to observe that the brawl speed the sheet shows is the speed the
+# character punches at (bead inc-dydlv, AC3). Run on a loaded monk fixture.
+# Wizard Sight (switch 10) lets the summon land; Freeze Monsters (switch 11) keeps the target from acting.
+
+s
+@while "more --" SPACE
+i
+b
+d
+@expect "Weapon Hand  :Empty"
+ESC
+d
+@expect "Brawl"
+@dump:sheet
+ESC
+w
+y
+w
+DOWN*9
+SPACE   # Wizard Sight: the character has no light, and a summon needs a seen square
+DOWN
+SPACE   # Freeze Monsters
+ESC
+w
+@choose "Monster Summoning"
+@choose "Golems"
+@choose "stone golem"
+RIGHT ENTER
+@until "HP:" ESC
+@dump:summoned
+RIGHT*12
+@dump:punched
