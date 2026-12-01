@@ -1,8 +1,9 @@
 #!/bin/bash
 # Start work on a bead in a worktree of its own.
 #
-#   tools/worktree.sh inc-abcd                 create branch inc-abcd from master
-#   tools/worktree.sh inc-abcd inc-pu6v        ... or from another base branch
+#   tools/worktree.sh inc-abcd                 create branch inc-abcd from the trunk
+#                                              (the branch tools/trunk_branch names; master if absent)
+#   tools/worktree.sh inc-abcd inc-pu6v        ... or from another base branch (e.g. master)
 #   tools/worktree.sh inc-abcd --take-over     claim it even if a live session holds it
 #   tools/worktree.sh --selftest               prove the refusals fire
 #
@@ -56,12 +57,18 @@ SCRIPT="$ROOT/tools/worktree.sh"
 WORKTREE_PARENT="$(dirname "$ROOT")"
 WORKTREE_PREFIX="Incursion-"
 
-# The branch every bead starts from. Not origin/master: the remote is not always
-# reachable, and this repository's master is the integration branch by local
-# convention. A second argument names another base -- an epic branch, e.g.
-# inc-pu6v, so a bead builds on the epic instead of on master. --take-over may
-# appear anywhere after the bead id; the other positional argument is the base.
+# The branch every bead starts from: the one line of tools/trunk_branch when that
+# file holds a name, else master. Not origin/master: the remote is not always
+# reachable. A second argument names another base and wins over the file, e.g.
+# `master`. --take-over may appear anywhere after the bead id; the other
+# positional argument is the base. Rule: .claude/rules/epic-branches.md,
+# entry epic-is-the-trunk.
 BASE_BRANCH="master"
+TRUNK_FROM_FILE=0
+if [ -f "$ROOT/tools/trunk_branch" ]; then
+    TRUNK_NAME="$(tr -d '[:space:]' < "$ROOT/tools/trunk_branch")"
+    if [ -n "$TRUNK_NAME" ]; then BASE_BRANCH="$TRUNK_NAME"; TRUNK_FROM_FILE=1; fi
+fi
 TAKE_OVER=0
 BASE_SEEN=0
 FIRST_ARG="${1:-}"
@@ -69,7 +76,7 @@ FIRST_ARG="${1:-}"
 for arg in "${@:2}"; do
     case "$arg" in
         --take-over) TAKE_OVER=1 ;;
-        *) if [ "$BASE_SEEN" -eq 0 ]; then BASE_BRANCH="$arg"; BASE_SEEN=1; fi ;;
+        *) if [ "$BASE_SEEN" -eq 0 ]; then BASE_BRANCH="$arg"; BASE_SEEN=1; TRUNK_FROM_FILE=0; fi ;;
     esac
 done
 
@@ -234,6 +241,42 @@ STUB
         rm -rf "$stubdir"
     done
 
+    # inc-b7itc: with no base argument a bead branches from the branch
+    # tools/trunk_branch names; an explicit base still wins. A scratch repository
+    # holds a copy of this script, so the real branches are never touched.
+    local tmp rep wt cfg
+    tmp="$(mktemp -d "${TMPDIR:-/tmp}/worktree-selftest.XXXXXX")" || return 1
+    rep="$tmp/work/Incursion"
+    mkdir -p "$rep/tools" "$tmp/bin" || return 1
+    git -C "$rep" init -q -b master || return 1
+    git -C "$rep" config user.email test@example.invalid || return 1
+    git -C "$rep" config user.name "worktree selftest" || return 1
+    git -C "$rep" commit -q --allow-empty -m base || return 1
+    git -C "$rep" branch epicx || return 1
+    printf 'epicx\n' > "$rep/tools/trunk_branch" || return 1
+    cp "$SCRIPT" "$rep/tools/worktree.sh" || return 1
+    cat > "$tmp/bin/bd" <<'STUB'
+#!/bin/sh
+case "$*" in
+    *--claim*) exit 0 ;;
+esac
+echo '[{"status":"open","issue_type":"task"}]'
+STUB
+    chmod +x "$tmp/bin/bd" || return 1
+    out="$(PATH="$tmp/bin:$PATH" "$rep/tools/worktree.sh" inc-sltrunk 2>&1)"; status=$?
+    cfg="$(git -C "$rep" config --get branch.inc-sltrunk.incursionBase)"
+    [ "$status" -eq 0 ] && [ "$cfg" = "epicx" ] \
+        || { rm -rf "$tmp"; echo "SELFTEST FAIL: no base argument did not branch from tools/trunk_branch (status $status, base '$cfg'): $out"; return 1; }
+    out="$(PATH="$tmp/bin:$PATH" "$rep/tools/worktree.sh" inc-sltwo master 2>&1)"; status=$?
+    cfg="$(git -C "$rep" config --get branch.inc-sltwo.incursionBase)"
+    [ "$status" -eq 0 ] && [ "$cfg" = "master" ] \
+        || { rm -rf "$tmp"; echo "SELFTEST FAIL: an explicit master did not win over tools/trunk_branch (status $status, base '$cfg'): $out"; return 1; }
+    printf 'no-such-trunk\n' > "$rep/tools/trunk_branch" || return 1
+    out="$(PATH="$tmp/bin:$PATH" "$rep/tools/worktree.sh" inc-sltthree 2>&1)"; status=$?
+    rm -rf "$tmp"
+    [ "$status" -eq 2 ] || { echo "SELFTEST FAIL: a missing trunk branch returned $status, expected 2: $out"; return 1; }
+    case "$out" in *"tools/trunk_branch"*) ;; *) echo "SELFTEST FAIL: a missing trunk branch did not name tools/trunk_branch: $out"; return 1;; esac
+
     echo "SELFTEST PASS"
     return 0
 }
@@ -344,8 +387,12 @@ fi
 [ -e "$WORKTREE" ] && die "REFUSED: $WORKTREE already exists and is not a worktree of this branch.
 Move it aside before starting $BEAD."
 
-git -C "$ROOT" show-ref --verify --quiet "refs/heads/$BASE_BRANCH" \
-    || cannot "there is no $BASE_BRANCH branch to start from"
+if ! git -C "$ROOT" show-ref --verify --quiet "refs/heads/$BASE_BRANCH"; then
+    if [ "$TRUNK_FROM_FILE" -eq 1 ]; then
+        cannot "there is no $BASE_BRANCH branch to start from; tools/trunk_branch names it as the trunk"
+    fi
+    cannot "there is no $BASE_BRANCH branch to start from"
+fi
 
 git -C "$ROOT" worktree add -b "$BEAD" "$WORKTREE" "$BASE_BRANCH" >/dev/null 2>&1 \
     || die "FAILED: git worktree add refused. Run it by hand to see why:
