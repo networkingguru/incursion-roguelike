@@ -4656,9 +4656,9 @@ typedef signed int        hObj;
 // end family: opt
 // no-family
 
-/* Floor applied to A_SPD_BRAWL by OPT_NATURAL_SPEED. A creature that can hold a
+/* Base added to A_SPD_BRAWL by OPT_NATURAL_SPEED. A creature that can hold a
    weapon cannot attack faster by adding mass to its limb, so its fists, claws
-   and bite are never slower than the fastest weapon it could pick up instead.
+   and bite start at the speed of the fastest weapon it could pick up instead.
    The fastest weapon in lib/weapons.irh is the shuriken at 175%, which the
    grammar at lang/Grammar.acc:556 stores as (175-100)/5 = 15.
    ponytail: hard-coded rather than derived by scanning every T_WEAPON template

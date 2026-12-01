@@ -53,11 +53,11 @@ SCRIPT="$ROOT/tools/finish_bead.sh"
 
 WORKTREE_PREFIX="Incursion-"
 
-# master, except when the end-to-end self-test is driving. The merge and the two
-# deletions below are the half of this script the refusal tests cannot reach, and
-# proving them on master would mean putting a junk commit on master to do it. The
-# override exists so that path is exercised against a scratch branch instead.
-BASE_BRANCH="${INCURSION_BASE_BRANCH:-master}"
+# The branch the bead lands on. Resolved once the bead id is known (see below):
+# INCURSION_BASE_BRANCH when set (the end-to-end self-test drives it, so the merge
+# and the two deletions run against a scratch branch, not master); else the base
+# tools/worktree.sh recorded in branch.<bead>.incursionBase; else master.
+BASE_BRANCH="master"
 
 # The gate that must be green before anything reaches master. Overridable so a
 # caller can substitute a cheaper check knowingly; the default is the one
@@ -332,6 +332,21 @@ selftest() {
     [ "$status" -eq 0 ] || { echo "SELFTEST FAIL: AC lines present did not land, status $status: $out"; return 1; }
     case "$out" in *"Landed."*) ;; *) echo "SELFTEST FAIL: ac-present case did not land: $out"; return 1;; esac
 
+    # inc-b7itc: with INCURSION_BASE_BRANCH unset, the recorded incursionBase is
+    # the landing base. The bead branch is recorded against epicx, so it must land
+    # on epicx and leave master where it was.
+    line="$(selftest_merge_repo)" || { echo "SELFTEST FAIL: could not build the repo (recorded-base case)"; return 1; }
+    read -r tmp copy masterco bindir <<<"$line"
+    git -C "$tmp/work/Incursion" branch epicx master || { rm -rf "$tmp"; return 1; }
+    git -C "$tmp/work/Incursion" config branch.inc-slftst.incursionBase epicx || { rm -rf "$tmp"; return 1; }
+    before_head="$(git -C "$tmp/work/Incursion" rev-parse master)"
+    out="$(env -u INCURSION_BASE_BRANCH PATH="$bindir:$PATH" INCURSION_FINISH_GATE=true "$copy" inc-slftst 2>&1)"; status=$?
+    after_head="$(git -C "$tmp/work/Incursion" rev-parse master)"
+    rm -rf "$tmp"
+    [ "$status" -eq 0 ] || { echo "SELFTEST FAIL: recorded-base case did not land, status $status: $out"; return 1; }
+    case "$out" in *"is on epicx at"*) ;; *) echo "SELFTEST FAIL: recorded-base case did not land on epicx: $out"; return 1;; esac
+    [ "$before_head" = "$after_head" ] || { echo "SELFTEST FAIL: recorded-base case moved master"; return 1; }
+
     # inc-ut6bb: a bead with no criteria is refused at STEP 2b, and master stays put.
     line="$(selftest_merge_repo bare)" || { echo "SELFTEST FAIL: could not build the repo (no-criteria case)"; return 1; }
     read -r tmp copy masterco bindir <<<"$line"
@@ -405,9 +420,17 @@ RUN_GATE=1
 [ "${2:-}" = "--no-gate" ] && RUN_GATE=0
 
 [ -n "$BEAD" ] || die "usage: tools/finish_bead.sh <bead-id> [--no-gate]
-Land a finished bead on $BASE_BRANCH and delete its branch and worktree."
+Land a finished bead on its base branch and delete its branch and worktree."
 
 is_bead_id "$BEAD" || die "REFUSED: '$BEAD' is not a bead id."
+
+# inc-b7itc: same config key tools/check_landed_files.py and tools/merge_landed.py read.
+if [ -n "${INCURSION_BASE_BRANCH:-}" ]; then
+    BASE_BRANCH="$INCURSION_BASE_BRANCH"
+else
+    RECORDED_BASE="$(git -C "$SHARED" config --get "branch.$BEAD.incursionBase" 2>/dev/null)"
+    [ -z "$RECORDED_BASE" ] || BASE_BRANCH="$RECORDED_BASE"
+fi
 
 # A landing holds a lock for its base branch, so two landings onto the SAME base
 # branch serialise -- each merges into a base the other is no longer changing --
