@@ -31,6 +31,7 @@
 */
 
 #include <vector>
+#include <memory> /* inc-eikp.5: std::unique_ptr; port defect, MSVC headers pulled it in */
 #include "Incursion.h"
 #include "HideCheck.h"
 #include "DamageClassProbe.h" /* inc-kx693: read-only observation hooks */

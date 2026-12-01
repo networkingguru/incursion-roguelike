@@ -27,11 +27,11 @@
 
 */
 
-#include "Incursion.h"
-#include "HideCheck.h"
-#include <vector>
+#include <vector> /* inc-eikp.5: before Incursion.h, whose max/min macros break libstdc++ 16 hashtable.h */
 #include <algorithm>
 #include <unordered_map>
+#include "Incursion.h"
+#include "HideCheck.h"
 
 /* inc-pd5xn: what each monster perceived on its previous turn, sorted
    handles. Transient: never saved, so a loaded monster rescans once. Held
