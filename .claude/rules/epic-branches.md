@@ -9,3 +9,8 @@ NEVER commit `git merge master` directly on an epic branch (a bead of type `epic
 `tools/check_epic_merge.sh` (called by `.beads/hooks/pre-commit`) refuses the direct merge. `INCURSION_EPIC_SYNC_OK=1` bypasses it, for an emergency only.
 Why: a merge commit runs no gate, so its breakage surfaces at the next bead's landing gate, a full gate run later (`tools/finish_bead.sh` prints the expected time), on someone else's work.
 History: docs/rules-history/epic-branches.md#merge-master-into-an-epic-through-a-bead.
+
+## epic-is-the-trunk
+While `inc-pu6v` is open, it is the trunk. Every bead branches from `inc-pu6v` and lands into it: tool fixes, check fixes, base-game fixes and god work alike. `tools/trunk_branch` names the trunk; `tools/worktree.sh <id>` with no base argument branches from it, and `tools/finish_bead.sh` lands a bead on the base `tools/worktree.sh` recorded for it (`git config branch.<bead>.incursionBase`). A bead lands on master ONLY when Brian says players on master need that fix before the epic lands: start it with `tools/worktree.sh <id> master`. Such a master fix MUST NOT be merged into the epic unless Brian asks for it. MUST NOT start a master-into-epic merge bead except the one final merge before the epic lands. A fix to a hook registered in `~/.claude/settings.json` (such as `tools/dispatch_gate.py`) still lands on master, because the hook runs master's copy by absolute path. A bead claimed on master before this rule lands on master as recorded. When `inc-pu6v` lands, delete `tools/trunk_branch` and this entry.
+Why: each master-into-epic merge took 4 to 22 hours, and the master-first route made one necessary for every fix the epic needed.
+History: docs/rules-history/epic-branches.md#epic-is-the-trunk. Bead inc-b7itc.

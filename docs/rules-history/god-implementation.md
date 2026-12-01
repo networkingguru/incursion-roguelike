@@ -31,3 +31,5 @@ The rule now classifies by branch: work outside the god's branch (all engine cod
 "God damnit this is for an epic god. FFS. Why would you put a change for an epic god on master. WE DO NOT FIX MASTER GODS. THEY ARE GETTING REPLACED. Whrite this shit down"
 
 The rule now states that every engine change a pantheon god needs is built on the epic, never on master, and that master's gods are not fixed. Bead inc-9tsa9.
+
+2026-11-30. The master group of blockers was removed. Under `epic-is-the-trunk` every engine change a god needs, base-game code included, is built on the epic, so a god's order no longer starts with master blockers and a master-into-epic merge. Bead inc-b7itc.
