@@ -10149,7 +10149,11 @@ EvReturn Creature::Death(EventInfo &e)
     DropEngulfed();
     
     
-  GainPermStati(DEATH_LOC,NULL,SS_MISC,x+y*256,m->Depth,0,0);
+  /* upstream: m->Depth read dates from v0.6.5B; a creature that dies before
+     placement (encounter build) has m == NULL and crashed. Tier Observed.
+     inc-jy2wg; not sent. */
+  if (m)
+    GainPermStati(DEATH_LOC,NULL,SS_MISC,x+y*256,m->Depth,0,0);
     
   Flags |= F_DELETE;
   if (HasAttk(A_AURA) && isBeside(e.EActor) && !e.EActor->isDead())
@@ -10246,7 +10250,7 @@ EvReturn Creature::Death(EventInfo &e)
     e.EActor->Exercise(A_CHA,random(4)+1,ECHA_KILLFEAR,35);
     
   if (e.EActor && e.EActor->HasSkill(SK_INTIMIDATE) && e.EActor->SkillLevel(SK_INTIMIDATE) >= 10
-        && ((!e.EActor->isPlayer()) || (e.EPActor->Opt(OPT_DEMORALIZE))) && e.EActor->m)
+        && ((!e.EActor->isPlayer()) || (e.EPActor->Opt(OPT_DEMORALIZE))) && e.EActor->m && m)
     if (e.isCrit || e.EActor->HasFeat(FT_IMPROVED_DEMORALIZE))
       {
         Creature *cr; int16 pen, bonus;
@@ -10357,6 +10361,7 @@ EvReturn Creature::Death(EventInfo &e)
   if (m) 
     m->Update(ox,oy);
   
+  if (om)
   {
     Feature *ft; EventInfo xe;
     for (ft=om->FFeatureAt(ox,oy);ft;ft=om->NFeatureAt(ox,oy))
