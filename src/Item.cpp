@@ -104,8 +104,15 @@ Item::Item(Item *i)
     Known = i->Known; IFlags = i->IFlags;
     Plus  = i->Plus; Charges = i->Charges;
     GenNum = i->GenNum; Quantity = i->Quantity;
-    eID = i->eID; Parent = i->Parent; 
-    Flavor = i->Flavor; 
+    eID = i->eID; Parent = i->Parent;
+    /* upstream: this copy constructor never assigned homeID, Next, hm or
+       StoredMovementTimeout; it leaned on Object::operator new's zero-fill.
+       A compiler that drops that dead fill writes stale heap into the save
+       (homeID read back as a bad module slot). Original author's code, so it
+       misbehaves the same way on Win32. Observed, inc-hbksk, not sent. */
+    homeID = i->homeID;
+    Next = 0; hm = 0; StoredMovementTimeout = 0;   /* a fresh copy is on no map */
+    Flavor = i->Flavor;
     Inscrip = i->Inscrip;
     Named = i->Named;
     DmgType = i->DmgType;
