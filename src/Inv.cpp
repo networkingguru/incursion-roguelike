@@ -111,7 +111,36 @@ EvReturn Monster::Wield(EventInfo &e) {
 
     DPrint(e,NULL,"An <EActor> readies an <EItem>."); 
     e.EItem->IFlags |= IF_WORN;
-    if (theGame->InPlay() && opposesAlignmentOf(e.EItem)) {
+    /* inc-jy2wg probe. Value "drain": the first unplaced wielder is made good,
+       its item unholy, and play mode forced, to log what the drain does to it.
+       Any other value: kill that monster, to test Death with no map. */
+    bool pdrain = false, pwas = false;
+    if (!m && getenv("INCURSION_UNPLACED_DEATH_PROBE")) {
+        static bool fired = false;
+        if (!fired) {
+            fired = true;
+            pdrain = !strcmp(getenv("INCURSION_UNPLACED_DEATH_PROBE"), "drain");
+            FILE *pf = fopen(Format("%slogs/unplaced-death.log",
+                (const char*)T1->IncursionDirectory), "a");
+            if (pf) { fprintf(pf, pdrain ? "drain probe armed\n" :
+                "forced death of unplaced monster\n"); fclose(pf); }
+            if (pdrain) {
+                GainPermStati(ALIGNMENT, NULL, SS_MISC, AL_GOOD);
+                e.EItem->AddQuality(WQ_UNHOLY);
+                pwas = theGame->PlayMode;
+                theGame->PlayMode = true;
+            } else {
+                ThrowDmg(EV_DEATH,AD_DREX,0,"negative energy",this,this);
+                if (Flags & F_DELETE)
+                    return DONE;
+            }
+        }
+    }
+    /* inc-jy2wg: a port defect from inc-qaav4, not upstream. The drain is for
+       wielding in play. A monster still being built has no map (m == NULL),
+       even during play (summon, rest encounter); equipping its generated gear
+       is not a wield, and the drain could kill it at birth. */
+    if (theGame->InPlay() && m && opposesAlignmentOf(e.EItem)) {
         /* Two levels, as for a character: lower the A_AID neglev total by 2. */
         if (HasStati(ADJUST_DMG,A_AID))
             GetStati(ADJUST_DMG,A_AID)->Mag -= 2;
@@ -122,6 +151,13 @@ EvReturn Monster::Wield(EventInfo &e) {
             if (Flags & F_DELETE)
                 return DONE;
         }
+    }
+    if (pdrain) {
+        theGame->PlayMode = pwas;
+        FILE *pf = fopen(Format("%slogs/unplaced-death.log",
+            (const char*)T1->IncursionDirectory), "a");
+        if (pf) { fprintf(pf, "drain=%d died=%d\n",
+            (int)SumStatiMag(ADJUST_DMG,A_AID), (int)((Flags & F_DELETE) != 0)); fclose(pf); }
     }
     if (HasFeat(FT_SOULBLADE) && e.EItem->activeSlot(paramslot))
         wieldSoulblade(e.EItem);
