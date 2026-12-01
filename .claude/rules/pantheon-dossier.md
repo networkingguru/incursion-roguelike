@@ -9,3 +9,8 @@ History: new rule, no prior narrative to archive. Beads inc-d6z3, inc-h5d5 (ledg
 Any question from Brian about a god (favor, sacrifices, anger, gifts, aid, crowning, any religion mechanic) asks about the inc-pu6v epic version of the game, unless he names another branch. Answer it from the epic worktree `~/Scripts/Incursion-inc-pu6v` (its `lib/` and `src/`, and the dossier brief per `pantheon-dossier-start-from-the-brief`). MUST NOT answer a god question from `lib/` or `src/` in the shared checkout `~/Scripts/Incursion`, oracle sessions included. When inc-pu6v lands, delete this entry with the rest of this file.
 Why: master holds the old religion engine, so a master answer is wrong for the build Brian plays.
 History: new rule, no prior narrative to archive. Bead inc-ba5ya.
+
+## landed-gods-list
+These gods have landed on `inc-pu6v` (built): Xel (inc-pu6v.1), Asherath (inc-pu6v.2), Semirath (inc-pu6v.3), Essiah (inc-pu6v.4), Kysul (inc-pu6v.5), Khasrach (inc-pu6v.7), Xavias (inc-pu6v.8), Maeve (inc-pu6v.9), Aiswin (inc-pu6v.13), Ekliazeh (inc-pu6v.15). Every other god is unbuilt: its data is a placeholder. A report, table, measurement or question to Brian MUST name only landed gods, and MUST NOT quote any number or finding for an unbuilt god. A brief MUST tell an implementer or probe to report landed gods only. The session that lands a god into `inc-pu6v` MUST add the god to this list in the same session, through a bead on master (`tools/worktree.sh <id> master`), because every session loads its rules from master.
+Why: an unbuilt god's numbers mean nothing, and quoting them costs Brian a correction.
+History: new rule, no prior narrative to archive. Bead inc-wdtz9.
