@@ -111,7 +111,7 @@ LAUNCHER="${INCURSION_LAUNCHER:-}"
 # inc-90u follower count came out wrong (five runs, one directory, four lines).
 # soak.sh:48 and check_layout.sh:71 already named their directories this way.
 # The id goes BEFORE the script name so that a "*-<script>" match still works.
-RUN="${INCURSION_RUN_DIR:-$ROOT/logs/runs/$(date +%Y%m%d-%H%M%S)-$$-$(basename "$KEYS" .keys)}"
+RUN="${INCURSION_RUN_DIR:-${INCURSION_RUNS_ROOT:-$ROOT/logs/runs}/$(date +%Y%m%d-%H%M%S)-$$-$(basename "$KEYS" .keys)}"
 mkdir -p "$RUN/save" "$RUN/logs"
 ln -sfn "$ROOT/mod" "$RUN/mod"
 ln -sfn "$ROOT/lib" "$RUN/lib"

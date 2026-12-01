@@ -125,6 +125,13 @@ FIXTURE_PIN_RECORD="$(dirname "$STATE")/nightly-verify-fixture-pins.txt"
 # selftest points $NIGHTLY_VERIFY_STATE at a directory it deletes on the way
 # out, and the logs of its made-up checks go with it.
 LOG_DIR="$(dirname "$STATE")/nightly-verify"
+# inc-0k0rs: each check runs with INCURSION_RUNS_ROOT set to its own fresh root
+# under CHECK_RUNS_DIR, so the game sessions it plays do not pile up in
+# logs/runs. A passing check's root is removed; a failing check's root becomes
+# CHECK_FAIL_DIR/<stem>, replacing the one the last failure left. The selftest
+# points both at a directory it deletes.
+CHECK_RUNS_DIR="${NIGHTLY_CHECK_RUNS:-$ROOT/logs/check-runs}"
+CHECK_FAIL_DIR="${NIGHTLY_CHECK_FAIL:-$ROOT/logs/check-last-fail}"
 PASS_MAX_AGE=86400
 BASE_REF="${NIGHTLY_BASE_REF:-master}"
 # The selftest points this at a directory of made-up checks. Nothing else does.
@@ -403,8 +410,57 @@ check_log_path() {
 # would report a green check as a failure. This proves the file first and falls
 # back to /dev/null -- the behaviour of every run before this one -- rather than
 # let the gate's answer depend on a directory.
+# check_stem "<check id>": the flat name of a check's run folders. An id longer
+# than 120 characters is cut and given a checksum so two long ids stay apart.
+check_stem() {
+    local s
+    s="$(id_file_stem "$1")"
+    if [ "${#s}" -gt 120 ]; then
+        s="${s:0:120}.$(printf '%s' "$1" | cksum | cut -d' ' -f1)"
+    fi
+    printf '%s' "$s"
+}
+
+# sweep_stale_check_runs: at gate start, remove the run roots a killed gate left.
+# A root is named <stem>.<pid of the gate that made it>. Two gates can run at
+# once from different trees, so a root whose pid is a live process stays.
+sweep_stale_check_runs() {
+    local d pid
+    for d in "$CHECK_RUNS_DIR"/*; do
+        [ -d "$d" ] || continue
+        pid="${d##*.}"
+        case "$pid" in ''|*[!0-9]*) continue ;; esac
+        kill -0 "$pid" 2> /dev/null && continue
+        ps -p "$pid" > /dev/null 2>&1 && continue
+        rm -rf "$d"
+    done
+}
+
+# finish_check_runs "<check id>" <rc> "<run root>" "<log>": rc 0 removes the
+# root and any older failure folder of that check; any other rc keeps the root
+# as CHECK_FAIL_DIR/<stem> in place of the old one, and names it in the log.
+finish_check_runs() {
+    local stem dest
+    [ -n "$3" ] || return 0
+    stem="$(check_stem "$1")"
+    dest="$CHECK_FAIL_DIR/$stem"
+    if [ "$2" = "0" ]; then
+        rm -rf "$3" "$dest"
+        return 0
+    fi
+    mkdir -p "$CHECK_FAIL_DIR" 2> /dev/null
+    rm -rf "$dest"
+    if mv "$3" "$dest" 2> /dev/null; then
+        printf '=== run folders kept: %s\n' "$dest" >> "$4" 2> /dev/null
+    fi
+    return 0
+}
+
 run_check() {
-    local log rc timefile cpid wpid t0=$SECONDS
+    local log rc timefile cpid wpid t0=$SECONDS runs_root
+    runs_root="$CHECK_RUNS_DIR/$(check_stem "$1").$$"
+    rm -rf "$runs_root" 2> /dev/null
+    mkdir -p "$runs_root" 2> /dev/null || runs_root=""
     log="$(check_log_path "$1")"
     mkdir -p "$LOG_DIR" 2> /dev/null
     ( : > "$log" ) 2> /dev/null || log="/dev/null"
@@ -422,9 +478,11 @@ run_check() {
     timefile="${log}.time"
     if [ "$log" != "/dev/null" ] && [ -x /usr/bin/time ]; then
         rm -f "$timefile" 2> /dev/null
-        /usr/bin/time -p -o "$timefile" bash -c "$2" >> "$log" 2>&1 &
+        ( [ -z "$runs_root" ] || export INCURSION_RUNS_ROOT="$runs_root"
+          exec /usr/bin/time -p -o "$timefile" bash -c "$2" ) >> "$log" 2>&1 &
     else
-        ( eval "$2" ) >> "$log" 2>&1 &
+        ( [ -z "$runs_root" ] || export INCURSION_RUNS_ROOT="$runs_root"
+          eval "$2" ) >> "$log" 2>&1 &
     fi
     cpid=$!
     # inc-omhv1: a sidecar alerts once if the check runs 5x past its expected
@@ -441,6 +499,7 @@ run_check() {
         wait "$wpid" 2> /dev/null
     fi
     printf '\n=== exit %s\n' "$rc" >> "$log" 2> /dev/null
+    finish_check_runs "$1" "$rc" "$runs_root" "$log"
     # inc-b0ziu.8: one timing row per check, beside the machine state. The
     # helper never fails; its output must not mix into the echoed exit code.
     [ -x "$(dirname "${BASH_SOURCE[0]}")/timing_log.sh" ] \
@@ -1007,6 +1066,8 @@ selftest() {
     trap "rm -rf '$dir'" EXIT
     # inc-b0ziu.8: the selftest must not write the real timing log.
     export INCURSION_CHECK_TIMING_LOG="$dir/check-timing.tsv"
+    # inc-0k0rs: nor may it leave run folders of its made-up checks in logs/.
+    export NIGHTLY_CHECK_RUNS="$dir/check-runs" NIGHTLY_CHECK_FAIL="$dir/check-last-fail"
 
     # Each made-up check says one recognisable sentence before it exits, so the
     # selftest can prove the gate KEPT the words of a check that failed and not
@@ -1714,6 +1775,45 @@ selftest() {
     }
     _run_case_reuse_mode
 
+    # ---- run folders of a check (inc-0k0rs) -------------------------------
+    # A check's game sessions land in a root of its own. Pass leaves nothing;
+    # fail leaves exactly one folder, replaced by the next failure and removed
+    # by the next pass; a dead gate's root is swept and a live gate's is kept.
+    _run_case_check_runs() {
+        local d id="tools/check_rr.sh" stem n
+        d="$(mktemp -d -t nvruns)" || return
+        CHECK_RUNS_DIR="$d/check-runs"; CHECK_FAIL_DIR="$d/check-last-fail"
+        LOG_DIR="$d/log"
+        stem="$(check_stem "$id")"
+        # headless-style: make a folder under the root the gate gave, say its rc.
+        printf '#!/bin/sh\nmkdir -p "${INCURSION_RUNS_ROOT:-/nonexistent}/sess-$1/logs"\nexit $2\n' > "$d/rr.sh"
+        _rr() { run_check "$id" "sh '$d/rr.sh' $1 $2" > /dev/null; }
+        _ck() { # _ck <what> <condition>
+            if eval "$2"; then printf '  ok    %s\n' "$1"
+            else printf '  FAIL  %s\n' "$1"; fails=$((fails + 1)); fi
+        }
+        _rr a 0
+        _ck 'a passing check leaves no run folder' \
+            '[ -z "$(ls -A "$CHECK_RUNS_DIR" 2>/dev/null)" ] && [ ! -e "$CHECK_FAIL_DIR/$stem" ]'
+        _rr b 1
+        n="$(ls "$CHECK_FAIL_DIR/$stem" 2>/dev/null | wc -l | tr -d ' ')"
+        _ck 'a failing check keeps exactly one folder at check-last-fail/<stem>' \
+            '[ "$n" = 1 ] && [ -d "$CHECK_FAIL_DIR/$stem/sess-b" ] && [ -z "$(ls -A "$CHECK_RUNS_DIR")" ]'
+        _rr c 1
+        _ck 'a second failing run replaces the first' \
+            '[ -d "$CHECK_FAIL_DIR/$stem/sess-c" ] && [ ! -e "$CHECK_FAIL_DIR/$stem/sess-b" ]'
+        _rr d 0
+        _ck 'a later pass removes the stale failure folder' \
+            '[ ! -e "$CHECK_FAIL_DIR/$stem" ]'
+        mkdir -p "$CHECK_RUNS_DIR/old.999999" "$CHECK_RUNS_DIR/live.$$"
+        sweep_stale_check_runs
+        _ck 'a root of a dead pid is removed at gate start' '[ ! -e "$CHECK_RUNS_DIR/old.999999" ]'
+        _ck 'a root of a live pid is kept' '[ -d "$CHECK_RUNS_DIR/live.$$" ]'
+        rm -rf "$d"
+    }
+    ( _run_case_check_runs; echo "$fails" > "$dir/rr.fails" ) 2>&1
+    fails="$(cat "$dir/rr.fails" 2> /dev/null || echo "$((fails + 1))")"
+
     echo
     if [ "$fails" = 0 ]; then
         echo "SELFTEST PASS"
@@ -1727,6 +1827,8 @@ if [ "$MODE" = "selftest" ]; then
     selftest
     exit $?
 fi
+
+sweep_stale_check_runs
 
 # ------------------------------------------- prediction, status, total row ---
 # inc-b0ziu.6. Every function here is best effort: a failure in the predictor,
