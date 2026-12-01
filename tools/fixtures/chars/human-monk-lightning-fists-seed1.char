@@ -1,0 +1,108 @@
+# human-monk-lightning-fists-seed1: Human Monk, Point Buy, Dex 16, feats Acrobatic, Alluring, Alertness; OPT_NATURAL_SPEED on. Hand-written from lizardfolk-monk-seed1 (bead inc-dydlv). Control for human-monk-lightning-fists-feat-seed1.
+options: tools/fixtures/options-2026-08-22-natspeed.dat
+seed: 1
+alter_options: no
+explore_continue: yes
+formula_seed: 2
+race: Human
+name: Quinn
+surname: Ringal
+natural_aptitude: Athletics
+natural_aptitude: Balance
+class: Monk
+god: Aiswin
+attr_str: 12
+attr_dex: 16
+attr_con: 11
+attr_int: 17
+attr_wis: 13
+attr_cha: 17
+attr_luc: 11
+alignment: Lawful Good
+feat: Acrobatic
+feat: Alluring
+feat: Alertness
+hp_roll [Monk]: 8
+mana_roll [Monk]: 4
+skill_ranks [skill 0]: 0
+skill_ranks [Alchemy]: 2
+skill_ranks [Animal Empathy]: 0
+skill_ranks [Appraise]: 2
+skill_ranks [Athletics]: 2
+skill_ranks [Balance]: 2
+skill_ranks [Bluff]: 0
+skill_ranks [Climb]: 0
+skill_ranks [Concentration]: 0
+skill_ranks [Craft]: 0
+skill_ranks [Decipher Script]: 0
+skill_ranks [Diplomacy]: 0
+skill_ranks [Disguise]: 0
+skill_ranks [Escape Artist]: 0
+skill_ranks [Find Weakness]: 0
+skill_ranks [Gather Information]: 0
+skill_ranks [Handle Device]: 0
+skill_ranks [Healing]: 0
+skill_ranks [Hide in Shadows]: 0
+skill_ranks [Illusioncraft]: 0
+skill_ranks [Intimidate]: 0
+skill_ranks [Intuition]: 0
+skill_ranks [Jump]: 0
+skill_ranks [Knowledge (Theyra)]: 0
+skill_ranks [Knowledge (Infernal)]: 0
+skill_ranks [Knowledge (Magic)]: 0
+skill_ranks [Knowledge (Mythology)]: 0
+skill_ranks [Knowledge (Nature)]: 0
+skill_ranks [Knowledge (Oceans)]: 0
+skill_ranks [Knowledge (Planes)]: 0
+skill_ranks [Knowledge (Theology)]: 0
+skill_ranks [Knowledge (Undead)]: 0
+skill_ranks [Listen]: 0
+skill_ranks [Lockpicking]: 0
+skill_ranks [Metamagic]: 0
+skill_ranks [Mining]: 0
+skill_ranks [Move Silently]: 0
+skill_ranks [Perform]: 0
+skill_ranks [Pick Pockets]: 0
+skill_ranks [Poison Use]: 0
+skill_ranks [Ride]: 0
+skill_ranks [Searching]: 0
+skill_ranks [Seneschal]: 0
+skill_ranks [Spellcraft]: 0
+skill_ranks [Spot]: 0
+skill_ranks [Swimming]: 0
+skill_ranks [Tumble]: 0
+skill_ranks [Use Magic]: 0
+skill_ranks [Wilderness Lore]: 0
+craft_formula [Alchemy]: tanglefoot bag
+gear_stream [Monk]: 20
+gear_chance [Monk;a0]: 32
+kit_item [Monk;a0]: quarterstaff, quantity 1
+kit_item [Monk;a3]: chakram, quantity 1
+kit_item [Monk;a4]: robes, quantity 1
+kit_item [Monk;a6]: potion, effect Dimension Door, quantity 7
+gear_stream [Universal Gear]: 21
+gear_chance [Universal Gear;a3]: 54
+gear_chance [Universal Gear;a4]: 44
+gear_chance [Universal Gear;a6]: 37
+gear_chance [Universal Gear;a7]: 9
+kit_item [Universal Gear;a7]: main gauche, quantity 1
+kit_item [Universal Gear;a9]: gold piece, quantity 1
+script_roll [Monk;EV_150]: 11
+script_roll [Monk;EV_150]: 19
+personality: The Ambitious Conqueror
+craft_formula [Alchemy]: Scentblind
+craft_formula [Alchemy]: eggshell smoke-bomb
+craft_formula [Alchemy]: sunrod
+store_seed: 24
+character_name: Harmonious_Fox
+wizard_mode: 0
+explore_mode: 1
+rerolled_perks: 0
+rerolls: 0
+stat_method: 2
+gear_stream [Human]: 0
+kit_item [Human;a0]: none
+kit_item [Human;a1]: none
+kit_item [Human;a2]: torch, quantity 5
+craft_formula [Alchemy]: Antitoxin
+craft_formula [Alchemy]: Stimtab
