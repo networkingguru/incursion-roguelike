@@ -33,3 +33,7 @@ The rule now classifies by branch: work outside the god's branch (all engine cod
 The rule now states that every engine change a pantheon god needs is built on the epic, never on master, and that master's gods are not fixed. Bead inc-9tsa9.
 
 2026-11-30. The master group of blockers was removed. Under `epic-is-the-trunk` every engine change a god needs, base-game code included, is built on the epic, so a god's order no longer starts with master blockers and a master-into-epic merge. Bead inc-b7itc.
+
+## god-feat-grants-repay-a-held-feat
+
+2026-12-02. New rule. A Khasrach build sheet showed that her rung feats (Cleave, War Cry, Swarm Tactics, Great Cleave, Diehard) are granted only when the follower lacks them, and a follower who bought one gets nothing back. The owner ruled that every god must follow one paradigm and repay such a feat. The engine work is bead inc-pu6v.584; this rule is bead inc-wjubv.
