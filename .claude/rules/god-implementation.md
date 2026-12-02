@@ -12,3 +12,8 @@ A god lands only when every part of its settled design works and a player can pl
 When asked whether a god is ready, or for its blockers, answer with BLOCKERS ONLY first, grouped as epic and design. Say "ready to start" only when both groups are empty. Then list landing requirements separately. To find both, check every open `inc-pu6v` child and every other open bead the god's design touches (pulse, aid, sacrifice, grants, expulsion, character creation, messages, character sheet) against its settled design.
 Why: work built outside the god's branch during implementation forces extra merges across master, the epic and the god's branch.
 History: docs/rules-history/god-implementation.md#god-blockers-versus-landing-requirements. Beads inc-4ykf, inc-k3pe, inc-6j7w, inc-9tsa9, inc-b7itc.
+
+## god-feat-grants-repay-a-held-feat
+Every god MUST repay a feat it grants when the follower already holds that feat: the follower gets one free feat pick from the full feat list (the engine's `GainFeat(FT_FULL_LIST)`, the level-up pick) in its place. This binds every grant path: a god's `Feat[]` and `Stati[EXTRA_FEAT]` grant rows and every scripted feat grant (such as Khasrach's `KHAS_FEAT_ON`). A god that takes back the rung MUST take back the repay pick in place of the feat. A god design, brief or implementation MUST NOT grant a feat with an "only if not already held" test and nothing in its place. The engine mechanism is bead inc-pu6v.584.
+Why: a feat slot spent on a feat a god later grants is otherwise lost, which punishes a player for a choice the game gave no warning about.
+History: docs/rules-history/god-implementation.md#god-feat-grants-repay-a-held-feat. Beads inc-wjubv, inc-pu6v.584.
