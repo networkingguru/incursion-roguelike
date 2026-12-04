@@ -43,6 +43,29 @@
 GATE_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GATE_OPTIONS="${GATE_OPTIONS:-$GATE_LIB_DIR/gates/Options.Dat}"
 
+# The landing gate plays this many sessions per depth; the full gate (nightly)
+# plays the number its own baseline records (40). The landing compares against
+# its own baselines, in this directory, because a baseline holds AGGREGATE
+# counts and 10 sessions cannot be compared with counts from 40.
+GATE_LANDING_SESSIONS=10
+GATE_LANDING_DIR="${GATE_LANDING_DIR:-$GATE_LIB_DIR/gates/landing}"
+
+# The two soaks play with their own pinned settings files, copies of
+# tools/gates/Options.Dat that differ only in OPT_ANIMATION (byte 402): None for
+# the landing, Fast for the full soak. tools/gates/Options.Dat itself stays
+# unchanged because other checks read it (see tools/gates/Options.Dat.md).
+GATE_OPTIONS_LANDING="${GATE_OPTIONS_LANDING:-$GATE_LANDING_DIR/Options.Dat}"
+GATE_OPTIONS_SOAK="${GATE_OPTIONS_SOAK:-$GATE_LIB_DIR/gates/soak-Options.Dat}"
+
+# The settings file a baseline was recorded with, chosen by the set it is in.
+gate_options_for() { # <baseline>
+    if [ "$(basename "$(dirname "$1")")" = landing ]; then
+        echo "$GATE_OPTIONS_LANDING"
+    else
+        echo "$GATE_OPTIONS_SOAK"
+    fi
+}
+
 gate_options_sum() { # <file>
     [ -f "$1" ] || { echo "missing"; return 0; }
     shasum -a 256 "$1" | awk '{print $1}'

@@ -1,0 +1,47 @@
+# Incursion regression baseline -- see tools/gate_compare.sh.
+# Recorded 2026-12-04 13:45 from 94407848.
+# Metric: error volume and message-set membership. A message that is
+# not in this file is a regression; a message that has left it is a fix.
+# Replaces a baseline recorded with keys tools/keys/dive-depth-8.keys, char chargen.keys.
+# summary played: old 10 new 10
+# summary died: old 4 new 3
+# summary lines: old 0 new 0
+# summary findings: old 0 new 0
+# summary turns_median: old 922 new 356
+# seed-1: turns old 219 new 174; prompt_stop old [depth=8 prompt=You die... Die? [yn]] new [depth=8 prompt=You die... Die? [yn]]
+# seed-2: turns old 1840 new 356; prompt_stop old [none] new [none]
+# seed-3: turns old 240 new 356; prompt_stop old [depth=8 prompt=You die... Die? [yn]] new [none]
+# seed-4: turns old 1181 new 521; prompt_stop old [none] new [none]
+# seed-5: turns old 313 new 1104; prompt_stop old [depth=8 prompt=You die... Die? [yn]] new [none]
+# seed-6: turns old 1840 new 1841; prompt_stop old [none] new [none]
+# seed-7: turns old 195 new 356; prompt_stop old [depth=8 prompt=You die... Die? [yn]] new [none]
+# seed-8: turns old 1840 new 356; prompt_stop old [none] new [none]
+# seed-9: turns old 1840 new 197; prompt_stop old [none] new [depth=8 prompt=You die... Die? [yn]]
+# seed-10: turns old 664 new 292; prompt_stop old [none] new [depth=8 prompt=You die... Die? [yn]]
+keys	tools/keys/dive-depth-8.keys
+first	1
+options	4a64e92d5d1455fe2b29a72e361dfa0d492fb5ad22f35598d2e51a9879c3ae09
+sessions	10
+played	10
+exits	0=10
+lines	0
+findings	0
+died	3
+threat_frozen	0
+prompt_stop_seed	seed-1	depth=8 prompt=You die... Die? [yn]
+prompt_stop_seed	seed-10	depth=8 prompt=You die... Die? [yn]
+prompt_stop_seed	seed-9	depth=8 prompt=You die... Die? [yn]
+prompt_stop	3
+prompt_stop_other	0
+turns_sessions	10
+turns_median	356
+turns_seed	seed-1	174
+turns_seed	seed-10	292
+turns_seed	seed-2	356
+turns_seed	seed-3	356
+turns_seed	seed-4	521
+turns_seed	seed-5	1104
+turns_seed	seed-6	1841
+turns_seed	seed-7	356
+turns_seed	seed-8	356
+turns_seed	seed-9	197

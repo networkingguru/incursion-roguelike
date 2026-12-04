@@ -118,7 +118,7 @@ errors grouped by message rather than by session (`soak.sh:19-21`).
 
 The gate trio measures one build against another. `gate_lib.sh` reduces a
 finished soak directory to a few numbers. `gate_record.sh` writes those numbers
-to `tools/gates/<script>.baseline`, a committed file. `gate_compare.sh` re-runs
+to `tools/gates/<script>.baseline`, a committed file. The landing gate plays only 10 sessions per depth, against the baselines in `tools/gates/landing/` (`gate_compare.sh --landing`; a missing one fails it), and the full gate plays 40. `gate_compare.sh` re-runs
 the recorded seeds and fails on a message the baseline never saw, but only when
 it appears in SEVERAL sessions at once; one or two sessions is printed and not
 failed, because the engine is not fully deterministic and a gate that cries wolf
@@ -1271,7 +1271,8 @@ A case directory may hold `grows-module` (the case adds resources; a `renames` f
 | Path | What it is |
 |---|---|
 | `keys/*.keys` | Key scripts read by both backends. `headless.sh` uses the full POSIX harness format; the SDL build uses only the shared movement subset. `keys/trailer-demo.keys` demonstrates SDL movement, `@pause` and `@quit`. Read the header of a script before using it. |
-| `gates/dive-depth-<d>.baseline` | The committed regression baselines, one per depth 2..10, recorded with `SOAK_CHAR=orc-barbarian-seed1-gate tools/gate_record.sh tools/keys/dive-depth-<d>-play.keys 40 1`: each session builds its character from that `.char` with the session seed, because an extra creation prompt on some seeds ended sessions in creation (exit 6; inc-nch.5). The baseline's `char` field makes `gate_compare.sh` do the same. `gate_record.sh` overwrites one. |
+| `gates/dive-depth-<d>.baseline` | The committed regression baselines, one per depth 2..10, recorded with `SOAK_CHAR=orc-barbarian-seed1-gate tools/gate_record.sh tools/keys/dive-depth-<d>-play.keys 40 1`: each session builds its character from that `.char` with the session seed, because an extra creation prompt on some seeds ended sessions in creation (exit 6; inc-nch.5). The baseline's `char` field makes `gate_compare.sh` do the same. `gate_record.sh` overwrites one. Full baselines play with `gates/soak-Options.Dat` (animation Fast). |
+| `gates/landing/dive-depth-<d>.baseline` | The landing gate's baselines: 10 sessions, seeds 1..10, same format as the full ones, played with `gates/landing/Options.Dat` (animation None), so they come from their own soak. Re-record both sets together: `tools/gate_record.sh tools/keys/dive-depth-<d>.keys 40 1` (full), then `tools/gate_record.sh --landing tools/keys/dive-depth-<d>.keys` (landing). |
 | `gates/Options.Dat` | The pinned settings file every gate run plays with. Committed on purpose. |
 | `gates/Options.Dat.md` | What is in that settings file and why. |
 | `fixtures/options-*.dat` | Frozen, dated settings files that scripted checks select explicitly. |

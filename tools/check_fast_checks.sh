@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# gate: cheap
+# gate: live
 #
 # Does tools/fast_checks.sh still bite? Plant fake checks in a temp directory,
 # run the runner over them with --dir, and demand each verdict. The runner judges

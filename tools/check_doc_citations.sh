@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# gate: cheap --base @base
+# gate: live --base @base
+# fact: which documents this change touched and the citation defects in them -- control: the committed tools/doc_citations.baseline and the --base ref; no game session runs, so no seed enters
 #
 # Ratchet the citation defects in the documents a change touched.
 #

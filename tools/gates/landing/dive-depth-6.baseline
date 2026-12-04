@@ -1,0 +1,46 @@
+# Incursion regression baseline -- see tools/gate_compare.sh.
+# Recorded 2026-12-04 13:44 from 94407848.
+# Metric: error volume and message-set membership. A message that is
+# not in this file is a regression; a message that has left it is a fix.
+# Replaces a baseline recorded with keys tools/keys/dive-depth-6.keys, char chargen.keys.
+# summary played: old 10 new 10
+# summary died: old 4 new 2
+# summary lines: old 0 new 0
+# summary findings: old 0 new 0
+# summary turns_median: old 603 new 809
+# seed-1: turns old 1840 new 171; prompt_stop old [none] new [depth=6 prompt=You die... Die? [yn]]
+# seed-2: turns old 49 new 1834; prompt_stop old [depth=6 prompt=You die... Die? [yn]] new [none]
+# seed-3: turns old 1840 new 356; prompt_stop old [none] new [none]
+# seed-4: turns old 236 new 69; prompt_stop old [depth=6 prompt=You die... Die? [yn]] new [depth=6 prompt=You die... Die? [yn]]
+# seed-5: turns old 115 new 1840; prompt_stop old [depth=6 prompt=You die... Die? [yn]] new [none]
+# seed-6: turns old 88 new 1247; prompt_stop old [depth=6 prompt=You die... Die? [yn]] new [none]
+# seed-7: turns old 1177 new 1840; prompt_stop old [none] new [none]
+# seed-8: turns old 356 new 356; prompt_stop old [none] new [none]
+# seed-9: turns old 850 new 1841; prompt_stop old [none] new [none]
+# seed-10: turns old 1840 new 372; prompt_stop old [none] new [none]
+keys	tools/keys/dive-depth-6.keys
+first	1
+options	4a64e92d5d1455fe2b29a72e361dfa0d492fb5ad22f35598d2e51a9879c3ae09
+sessions	10
+played	10
+exits	0=10
+lines	0
+findings	0
+died	2
+threat_frozen	0
+prompt_stop_seed	seed-1	depth=6 prompt=You die... Die? [yn]
+prompt_stop_seed	seed-4	depth=6 prompt=You die... Die? [yn]
+prompt_stop	2
+prompt_stop_other	0
+turns_sessions	10
+turns_median	809
+turns_seed	seed-1	171
+turns_seed	seed-10	372
+turns_seed	seed-2	1834
+turns_seed	seed-3	356
+turns_seed	seed-4	69
+turns_seed	seed-5	1840
+turns_seed	seed-6	1247
+turns_seed	seed-7	1840
+turns_seed	seed-8	356
+turns_seed	seed-9	1841
