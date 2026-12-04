@@ -124,3 +124,9 @@ already-tracked death prompt) more often than before, not less. This file is
 a real, verified fix for everything in inc-loa.4's scope; it is not, on its
 own, enough to make `dive.keys` reach deep gameplay reliably -- that needs
 inc-loa.5 and the OPT_NODEATH/ELUDE_DEATH product decision resolved too.
+
+## The soak settings files
+
+`tools/gates/landing/Options.Dat` is this file with byte 402 (`OPT_ANIMATION`) set to 2 (None): the landing soak plays with it so a 10-session run finishes sooner.
+`tools/gates/soak-Options.Dat` is this file with byte 402 (`OPT_ANIMATION`) set to 1 (Fast): the full (nightly) soak plays with it. This file itself stays unchanged because many checks read it.
+Each soak baseline records the checksum of its own file, and `gate_compare.sh` refuses a run whose file differs.

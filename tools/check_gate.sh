@@ -15,6 +15,10 @@
 #   figure is SOAK_TURNS exactly, never a played game)
 # fact: deaths per run -- control: hand-built death.log / last-screen fixtures
 # fact: which sessions played -- control: the hand-built exits file
+# fact: which settings file a baseline set uses -- control: the committed
+#   landing and soak settings files, read through their checksums
+# fact: which landing baselines exist -- control: hand-built gate directories
+#   under the check's own temp directory, passed by GATE_COMPARE_*_DIR
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -388,6 +392,66 @@ if gate_options_check "$W/pinned.baseline" "$W/gone" > "$W/out9" 2>&1; then
     fail "a missing settings file was accepted"
 fi
 
+# 8. inc-upus4: the landing baseline and the full baseline each record, and are
+#    compared with, their own settings file. The two files differ, so a
+#    baseline carries the checksum of the file its set uses and no other.
+LSUM="$(gate_options_sum "$GATE_OPTIONS_LANDING")"
+SSUM="$(gate_options_sum "$GATE_OPTIONS_SOAK")"
+[ "$LSUM" != "$SSUM" ] || fail "the landing and soak settings files are identical"
+make_soak "$W/rec-soak" 0 "5:$QUIET"
+mkdir -p "$W/rec/landing"
+GATE_RECORD_FROM="$W/rec-soak" GATE_RECORD_GATES_DIR="$W/rec" \
+    GATE_RECORD_LANDING_DIR="$W/rec/landing" \
+    ./tools/gate_record.sh tools/keys/dive.keys 40 1 > "$W/out8a" 2>&1 ||
+    fail "gate_record refused a clean 40-session soak"
+GATE_RECORD_FROM="$W/rec-soak" GATE_RECORD_GATES_DIR="$W/rec" \
+    GATE_RECORD_LANDING_DIR="$W/rec/landing" \
+    ./tools/gate_record.sh --landing tools/keys/dive.keys 40 1 > "$W/out8b" 2>&1 ||
+    fail "gate_record --landing refused a clean soak"
+[ "$(gate_field "$W/rec/dive.baseline" options)" = "$SSUM" ] ||
+    fail "the full baseline does not carry the soak settings checksum"
+[ "$(gate_field "$W/rec/landing/dive.baseline" options)" = "$LSUM" ] ||
+    fail "the landing baseline does not carry the landing settings checksum"
+[ "$(gate_options_for "$W/rec/landing/dive.baseline")" = "$GATE_OPTIONS_LANDING" ] ||
+    fail "gate_compare would play a landing baseline with the wrong settings file"
+[ "$(gate_options_for "$W/rec/dive.baseline")" = "$GATE_OPTIONS_SOAK" ] ||
+    fail "gate_compare would play a full baseline with the wrong settings file"
+# A landing baseline holding the soak checksum is refused before any session plays.
+mkdir -p "$W/wrong/landing"
+sed "s/^options	.*/options	$SSUM/" "$W/rec/landing/dive.baseline" > "$W/wrong/landing/dive.baseline"
+if ./tools/gate_compare.sh "$W/wrong/landing/dive.baseline" > "$W/out8c" 2>&1 ||
+        ! grep -q "REFUSED" "$W/out8c"; then
+    fail "a landing baseline recorded with the soak settings was not refused"
+fi
+
+# 9. inc-upus4: the landing fails CLOSED. gate_compare exit 2 reads as green in
+#    the landing gate, so a missing landing baseline must exit 1.
+mkdir -p "$W/g9/landing" "$W/g9/ok/landing"
+cp "$W/base.baseline" "$W/g9/dive-depth-2.baseline"
+cp "$W/base.baseline" "$W/g9/dive-depth-3.baseline"
+cp "$W/base.baseline" "$W/g9/ok/dive-depth-2.baseline"
+cp "$W/base.baseline" "$W/g9/ok/dive-depth-3.baseline"
+cp "$W/base.baseline" "$W/g9/ok/landing/dive-depth-2.baseline"
+cp "$W/base.baseline" "$W/g9/ok/landing/dive-depth-3.baseline"
+GATE_COMPARE_GATES_DIR="$W/g9" GATE_COMPARE_LANDING_DIR="$W/g9/landing" \
+    ./tools/gate_compare.sh --landing --from "$W/base" > "$W/out9a" 2>&1
+RC9=$?
+if [ "$RC9" -ne 1 ] || ! grep -q "LANDING BASELINE MISSING" "$W/out9a"; then
+    fail "a landing run with no landing baseline did not fail (rc $RC9)"
+fi
+cp "$W/base.baseline" "$W/g9/landing/dive-depth-2.baseline"
+GATE_COMPARE_GATES_DIR="$W/g9" GATE_COMPARE_LANDING_DIR="$W/g9/landing" \
+    ./tools/gate_compare.sh --landing --from "$W/base" > "$W/out9b" 2>&1
+RC9=$?
+if [ "$RC9" -ne 1 ] || ! grep -q "dive-depth-3.baseline" "$W/out9b"; then
+    fail "a landing baseline missing for one depth did not fail (rc $RC9)"
+fi
+if ! GATE_COMPARE_GATES_DIR="$W/g9/ok" GATE_COMPARE_LANDING_DIR="$W/g9/ok/landing" \
+        ./tools/gate_compare.sh --landing --from "$W/base" > "$W/out9c" 2>&1; then
+    tail -10 "$W/out9c"
+    fail "a complete landing baseline set did not pass against its own run"
+fi
+
 if [ "$FAILED" -eq 0 ]; then
     echo "PASS: the gate fails on an unseen message in many sessions, tolerates"
     echo "      one in a single session, fails when sessions stop reaching the"
@@ -397,7 +461,9 @@ if [ "$FAILED" -eq 0 ]; then
     echo "      turns are missing, fails on more threat-disengage freezes than"
     echo "      the baseline while warning rather"
     echo "      than guessing when a baseline never counted one at all, and"
-    echo "      refuses to compare across two different sets of settings"
+    echo "      refuses to compare across two different sets of settings,"
+    echo "      records and compares each baseline set with its own settings file,"
+    echo "      and fails the landing when a landing baseline is missing"
     exit 0
 fi
 exit 1

@@ -175,7 +175,9 @@ plays the same game when its objects move, and a machine without lldb skips it.
 `tools/gate_compare.sh` runs there as well, for about a minute: it is the canary
 the checks are not, because it names no rule and instead reports a new complaint
 appearing in several of its 40 sessions at once, fewer sessions reaching a map,
-or more deaths and freezes than the baseline.
+or more deaths and freezes than the baseline. The landing gate plays only 10
+sessions per depth, against its own baselines in `tools/gates/landing/`, and a
+missing landing baseline fails the landing; the full gate keeps the 40.
 
 **Fast work first, and several checks at once (inc-yg8e).** The gate runs in this
 order: the cheap tier, several checks at a time; the serial cheap checks, one at

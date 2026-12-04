@@ -2,8 +2,19 @@
 # Record what this build complains about, as the thing later builds are
 # measured against.
 #
-# Usage: tools/gate_record.sh [keyscript] [sessions] [first-seed]
+# Usage: tools/gate_record.sh [--landing] [keyscript] [sessions] [first-seed]
 #        tools/gate_record.sh tools/keys/dive.keys 40 1
+#        tools/gate_record.sh --landing tools/keys/dive-depth-5.keys
+#
+# The full and the landing baseline play with different settings files
+# (tools/gates/soak-Options.Dat and tools/gates/landing/Options.Dat), so each
+# comes from its own soak. Re-record BOTH together, in this order:
+#   tools/gate_record.sh tools/keys/dive-depth-<d>.keys 40 1
+#   tools/gate_record.sh --landing tools/keys/dive-depth-<d>.keys
+# --landing records only the landing baseline, from a 10-session soak.
+#
+# Test hooks: GATE_RECORD_FROM=<soak dir> reads a finished soak instead of
+# playing one; GATE_RECORD_GATES_DIR and GATE_RECORD_LANDING_DIR move the output.
 #
 # It runs the seeds, reduces the session logs to a small set of numbers (see
 # tools/gate_lib.sh for which, and why those), and writes them to
@@ -18,14 +29,23 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 . "$ROOT/tools/gate_lib.sh"
 
+LANDING=0
+if [ "${1:-}" = "--landing" ]; then LANDING=1; shift; fi
+
 KEYS="${1:-tools/keys/dive.keys}"
-SESSIONS="${2:-40}"
+if [ "$LANDING" = 1 ]; then
+    SESSIONS="${2:-$GATE_LANDING_SESSIONS}"
+else
+    SESSIONS="${2:-40}"
+fi
 FIRST="${3:-1}"
 
 [ -f "$KEYS" ] || { echo "no such key script: $KEYS"; exit 2; }
 
-# Every session plays with the pinned settings file rather than the live one,
+# Every session plays with a pinned settings file rather than the live one,
 # and its checksum goes into the baseline. See the note in tools/gate_lib.sh.
+# The landing baseline and the full baseline each use their own file.
+if [ "$LANDING" = 1 ]; then GATE_OPTIONS="$GATE_OPTIONS_LANDING"; else GATE_OPTIONS="$GATE_OPTIONS_SOAK"; fi
 [ -f "$GATE_OPTIONS" ] || {
     echo "the pinned settings file is missing: $GATE_OPTIONS"
     echo "restore it from git -- it is committed so that a baseline and the"
@@ -38,10 +58,13 @@ NAME="$(basename "$KEYS" .keys)"
 # inc-nch.5: with SOAK_CHAR the key script starts in play (dive-depth-<d>-play.keys)
 # but the committed baseline keeps the name dive-depth-<d>.baseline.
 [ -n "${SOAK_CHAR:-}" ] && NAME="${NAME%-play}"
-OUT="$ROOT/tools/gates/$NAME.baseline"
+FULL_DIR="${GATE_RECORD_GATES_DIR:-$ROOT/tools/gates}"
+LANDING_DIR="${GATE_RECORD_LANDING_DIR:-$GATE_LANDING_DIR}"
+OUT="$FULL_DIR/$NAME.baseline"
+[ "$LANDING" = 1 ] && OUT="$LANDING_DIR/$NAME.baseline"
 SOAK="$ROOT/logs/gate/record-$NAME-$$"
 
-mkdir -p "$ROOT/tools/gates" "$(dirname "$SOAK")"
+mkdir -p "$(dirname "$OUT")" "$(dirname "$SOAK")"
 
 echo "recording a baseline from the build in this tree"
 echo "  keys:     $KEYS"
@@ -51,27 +74,12 @@ echo "  into:     $OUT"
 [ -n "${SOAK_CHAR:-}" ] && echo "  char:     $SOAK_CHAR"
 echo
 
-SOAK_DIR="$SOAK" SOAK_CHAR="${SOAK_CHAR:-}" ./tools/soak.sh "$SESSIONS" "$FIRST" "$KEYS" > "$SOAK.log" 2>&1
-tail -5 "$SOAK.log"
-
-BODY="$(gate_collect "$SOAK")" || exit 2
-PLAYED="$(printf '%s\n' "$BODY" | gate_field /dev/stdin played)"
-TMED="$(printf '%s\n' "$BODY" | gate_field /dev/stdin turns_median)"
-[ -n "$TMED" ] || { echo "REFUSED: no session carries a turn stamp; cannot record turns_median."; exit 2; }
-
-# A baseline recorded from sessions that never entered a map says nothing, and
-# it says nothing quietly: every later comparison against it passes. That is
-# how 250 sessions which played nothing became the evidence for a fix on
-# 2026-08-14. Refuse rather than write one.
-if [ "$PLAYED" -lt $((SESSIONS * 3 / 4)) ]; then
-    echo
-    echo "REFUSED: only $PLAYED of $SESSIONS sessions reached a map."
-    echo "A baseline drawn from sessions that never played would pass every"
-    echo "later comparison without measuring anything. Check that Options.Dat"
-    echo "in this tree is the one you meant to use, and that the key script"
-    echo "still fits character generation. The run is kept in $SOAK."
-    echo "Set GATE_ALLOW_VOID=1 to record it anyway."
-    [ "${GATE_ALLOW_VOID:-0}" = "1" ] || exit 1
+if [ -n "${GATE_RECORD_FROM:-}" ]; then
+    SOAK="$GATE_RECORD_FROM"
+    echo "reading the soak in $SOAK instead of playing the seeds"
+else
+    SOAK_DIR="$SOAK" SOAK_CHAR="${SOAK_CHAR:-}" ./tools/soak.sh "$SESSIONS" "$FIRST" "$KEYS" > "$SOAK.log" 2>&1
+    tail -5 "$SOAK.log"
 fi
 
 # inc-nch.5: when a baseline is about to be replaced, say in the new header how
@@ -95,29 +103,58 @@ gate_old_new_comment() { # <old baseline> <new body file>
         }' "$old" "$new" | sort -t- -k2,2n
 }
 
-OLDCOPY=""
-if [ -f "$OUT" ]; then
-    OLDCOPY="$(mktemp "${TMPDIR:-/tmp}/gate-old.XXXXXX")"
-    cp -f "$OUT" "$OLDCOPY"
-    printf '%s\n' "$BODY" > "$OLDCOPY.new"
-fi
+# write_baseline <out file> <soak dir> <sessions the soak was meant to hold>
+write_baseline() {
+    local out="$1" soak="$2" want="$3" body played tmed oldcopy=""
 
-{
-    echo "# Incursion regression baseline -- see tools/gate_compare.sh."
-    echo "# Recorded $(date '+%Y-%m-%d %H:%M') from $(git rev-parse --short HEAD 2>/dev/null || echo 'no git')."
-    echo "# Metric: error volume and message-set membership. A message that is"
-    echo "# not in this file is a regression; a message that has left it is a fix."
-    if [ -n "$OLDCOPY" ]; then gate_old_new_comment "$OLDCOPY" "$OLDCOPY.new"; fi
-    printf 'keys\t%s\n' "$KEYS"
-    [ -n "${SOAK_CHAR:-}" ] && printf 'char\t%s\n' "$SOAK_CHAR"
-    printf 'first\t%s\n' "$FIRST"
-    printf 'options\t%s\n' "$(gate_options_sum "$GATE_OPTIONS")"
-    printf '%s\n' "$BODY"
-} > "$OUT"
+    body="$(gate_collect "$soak")" || exit 2
+    played="$(printf '%s\n' "$body" | gate_field /dev/stdin played)"
+    tmed="$(printf '%s\n' "$body" | gate_field /dev/stdin turns_median)"
+    [ -n "$tmed" ] || { echo "REFUSED: no session carries a turn stamp; cannot record turns_median."; exit 2; }
 
-[ -n "$OLDCOPY" ] && rm -f "$OLDCOPY" "$OLDCOPY.new"
-echo
-echo "wrote $OUT"
-grep -v '^#' "$OUT" | head -12
+    # A baseline recorded from sessions that never entered a map says nothing,
+    # and it says nothing quietly: every later comparison against it passes.
+    # That is how 250 sessions which played nothing became the evidence for a
+    # fix on 2026-08-14. Refuse rather than write one.
+    if [ "$played" -lt $((want * 3 / 4)) ]; then
+        echo
+        echo "REFUSED: only $played of $want sessions reached a map ($out)."
+        echo "A baseline drawn from sessions that never played would pass every"
+        echo "later comparison without measuring anything. Check that Options.Dat"
+        echo "in this tree is the one you meant to use, and that the key script"
+        echo "still fits character generation. The run is kept in $soak."
+        echo "Set GATE_ALLOW_VOID=1 to record it anyway."
+        [ "${GATE_ALLOW_VOID:-0}" = "1" ] || exit 1
+    fi
+
+    if [ -f "$out" ]; then
+        oldcopy="$(mktemp "${TMPDIR:-/tmp}/gate-old.XXXXXX")"
+        cp -f "$out" "$oldcopy"
+        printf '%s\n' "$body" > "$oldcopy.new"
+    fi
+
+    mkdir -p "$(dirname "$out")"
+    {
+        echo "# Incursion regression baseline -- see tools/gate_compare.sh."
+        echo "# Recorded $(date '+%Y-%m-%d %H:%M') from $(git rev-parse --short HEAD 2>/dev/null || echo 'no git')."
+        echo "# Metric: error volume and message-set membership. A message that is"
+        echo "# not in this file is a regression; a message that has left it is a fix."
+        if [ -n "$oldcopy" ]; then gate_old_new_comment "$oldcopy" "$oldcopy.new"; fi
+        printf 'keys\t%s\n' "$KEYS"
+        [ -n "${SOAK_CHAR:-}" ] && printf 'char\t%s\n' "$SOAK_CHAR"
+        printf 'first\t%s\n' "$FIRST"
+        printf 'options\t%s\n' "$(gate_options_sum "$GATE_OPTIONS")"
+        printf '%s\n' "$body"
+    } > "$out"
+
+    [ -n "$oldcopy" ] && rm -f "$oldcopy" "$oldcopy.new"
+    echo
+    echo "wrote $out"
+    grep -v '^#' "$out" | head -12
+    return 0
+}
+
+write_baseline "$OUT" "$SOAK" "$SESSIONS"
+
 echo
 echo "commit that file. The soak it came from is in $SOAK"

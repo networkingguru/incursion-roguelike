@@ -4,6 +4,7 @@
 #
 # Usage: tools/gate_compare.sh                       (every recorded baseline)
 #        tools/gate_compare.sh tools/gates/dive-depth-5.baseline
+#        tools/gate_compare.sh --landing                (the landing gate's 10-session soak)
 #
 # Ends: 0 nothing got worse, 1 a regression, 2 the comparison could not be run.
 #
@@ -108,16 +109,46 @@ trap 'rm -rf "$WORK"' EXIT
 # in a second rather than in three minutes, and it also lets a kept run be
 # re-read against a different baseline.
 FROM=""
-if [ "${1:-}" = "--from" ]; then
-    FROM="${2:-}"
-    [ -d "$FROM" ] || { echo "no such soak directory: $FROM"; exit 2; }
-    shift 2
-fi
+LANDING=0
+while :; do
+    case "${1:-}" in
+        --from)
+            FROM="${2:-}"
+            [ -d "$FROM" ] || { echo "no such soak directory: $FROM"; exit 2; }
+            shift 2 ;;
+        --landing) LANDING=1; shift ;;
+        *) break ;;
+    esac
+done
+
+# --landing compares against the landing baselines (10 sessions per depth) and
+# FAILS CLOSED: a full baseline with no landing twin is red, not "skipped".
+# Exit 2 reads as green in the landing gate, so every gap here exits 1.
+GATES_DIR="${GATE_COMPARE_GATES_DIR:-$ROOT/tools/gates}"
+LANDING_DIR="${GATE_COMPARE_LANDING_DIR:-$GATE_LANDING_DIR}"
 
 BASELINES=("$@")
 if [ "${#BASELINES[@]}" -eq 0 ]; then
     shopt -s nullglob
-    BASELINES=("$ROOT"/tools/gates/*.baseline)
+    if [ "$LANDING" = 1 ]; then
+        BASELINES=("$LANDING_DIR"/*.baseline)
+        MISSING=0
+        for FULL in "$GATES_DIR"/*.baseline; do
+            [ -f "$LANDING_DIR/$(basename "$FULL")" ] && continue
+            echo "LANDING BASELINE MISSING: $LANDING_DIR/$(basename "$FULL")"
+            MISSING=1
+        done
+        if [ "${#BASELINES[@]}" -eq 0 ]; then
+            echo "LANDING BASELINE MISSING: no *.baseline in $LANDING_DIR"
+            MISSING=1
+        fi
+        if [ "$MISSING" = 1 ]; then
+            echo "Record them:  tools/gate_record.sh --landing tools/keys/dive-depth-<d>.keys"
+            exit 1
+        fi
+    else
+        BASELINES=("$GATES_DIR"/*.baseline)
+    fi
     shopt -u nullglob
 fi
 if [ "${#BASELINES[@]}" -eq 0 ]; then
@@ -160,14 +191,15 @@ for BASE in "${BASELINES[@]}"; do
         # measures the settings as much as the build, and it reaches a verdict
         # anyway -- which is worse than reaching none. Exit 2 is "could not be
         # run", not "failed": nothing here says the build is bad.
-        if ! gate_options_check "$BASE" "$GATE_OPTIONS"; then
+        SOAK_OPTIONS="$(gate_options_for "$BASE")"
+        if ! gate_options_check "$BASE" "$SOAK_OPTIONS"; then
             echo
             echo "REFUSED: the settings this run would use are not the settings"
             echo "         the baseline was recorded with."
             exit 2
         fi
-        echo "    options:  $GATE_OPTIONS"
-        SOAK_DIR="$SOAK" INCURSION_OPTIONS="$GATE_OPTIONS" SOAK_CHAR="$CHAR" \
+        echo "    options:  $SOAK_OPTIONS"
+        SOAK_DIR="$SOAK" INCURSION_OPTIONS="$SOAK_OPTIONS" SOAK_CHAR="$CHAR" \
             ./tools/soak.sh "$SESSIONS" "$FIRST" "$KEYS" > "$SOAK.log" 2>&1
     fi
     gate_collect "$SOAK" > "$WORK/new" || exit 2

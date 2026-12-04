@@ -1,120 +1,122 @@
 # Incursion regression baseline -- see tools/gate_compare.sh.
-# Recorded 2026-11-18 13:19 from 902a8862.
+# Recorded 2026-12-04 13:12 from 94407848.
 # Metric: error volume and message-set membership. A message that is
 # not in this file is a regression; a message that has left it is a fix.
-# Replaces a baseline recorded with keys tools/keys/dive-depth-8.keys, char chargen.keys.
+# Replaces a baseline recorded with keys tools/keys/dive-depth-8-play.keys, char orc-barbarian-seed1-gate.
 # summary played: old 40 new 40
-# summary died: old 16 new 13
+# summary died: old 13 new 12
 # summary lines: old 0 new 0
 # summary findings: old 0 new 0
-# summary turns_median: old 356 new 356
-# seed-1: turns old 238 new 1840; prompt_stop old [depth=8 prompt=You die... Die? [yn]] new [none]
-# seed-2: turns old 724 new 1840; prompt_stop old [none] new [none]
-# seed-3: turns old 118 new 1834; prompt_stop old [depth=8 prompt=You die... Die? [yn]] new [none]
-# seed-4: turns old 1834 new 372; prompt_stop old [none] new [none]
-# seed-5: turns old 239 new 195; prompt_stop old [depth=8 prompt=You die... Die? [yn]] new [depth=8 prompt=You die... Die? [yn]]
-# seed-6: turns old 199 new 1840; prompt_stop old [depth=8 prompt=You die... Die? [yn]] new [none]
-# seed-7: turns old 356 new 22; prompt_stop old [none] new [depth=8 prompt=You die... Die? [yn]]
-# seed-8: turns old 210 new 121; prompt_stop old [depth=8 prompt=You die... Die? [yn]] new [depth=8 prompt=You die... Die? [yn]]
-# seed-9: turns old 1841 new 125; prompt_stop old [none] new [depth=9 prompt=You die... Die? [yn]]
-# seed-10: turns old 1834 new 356; prompt_stop old [none] new [none]
-# seed-11: turns old 1840 new 356; prompt_stop old [none] new [none]
-# seed-12: turns old 367 new 70; prompt_stop old [none] new [depth=8 prompt=You die... Die? [yn]]
-# seed-13: turns old 1840 new 356; prompt_stop old [none] new [none]
-# seed-14: turns old 180 new 356; prompt_stop old [depth=8 prompt=You die... Die? [yn]] new [none]
-# seed-15: turns old 1841 new 1842; prompt_stop old [none] new [none]
-# seed-16: turns old 1841 new 1834; prompt_stop old [none] new [none]
-# seed-17: turns old 738 new 1120; prompt_stop old [depth=8 prompt=Do you want to stop searching (fear: a human ghost)? [yn]] new [none]
-# seed-18: turns old 658 new 1840; prompt_stop old [none] new [none]
-# seed-19: turns old 88 new 23; prompt_stop old [depth=8 prompt=You die... Die? [yn]] new [depth=8 prompt=You die... Die? [yn]]
-# seed-20: turns old 356 new 356; prompt_stop old [none] new [none]
-# seed-21: turns old 356 new 356; prompt_stop old [none] new [none]
-# seed-22: turns old 311 new 513; prompt_stop old [depth=8 prompt=You die... Die? [yn]] new [depth=8 prompt=Do you want to stop searching (cold: a dwarf)? [yn]]
-# seed-23: turns old 1445 new 246; prompt_stop old [none] new [depth=8 prompt=You die... Die? [yn]]
-# seed-24: turns old 255 new 64; prompt_stop old [depth=8 prompt=You die... Die? [yn]] new [depth=8 prompt=You die... Die? [yn]]
-# seed-25: turns old 240 new 1840; prompt_stop old [depth=8 prompt=You die... Die? [yn]] new [none]
-# seed-26: turns old 94 new 42; prompt_stop old [depth=8 prompt=You die... Die? [yn]] new [depth=10 prompt=You die... Die? [yn]]
-# seed-27: turns old 356 new 769; prompt_stop old [none] new [depth=8 prompt=Do you want to stop searching (soaking: a lizardman)? [yn]]
-# seed-28: turns old 356 new 1840; prompt_stop old [none] new [none]
-# seed-29: turns old 1840 new 415; prompt_stop old [none] new [none]
-# seed-30: turns old 1840 new 1840; prompt_stop old [none] new [none]
-# seed-31: turns old 49 new 372; prompt_stop old [depth=8 prompt=You die... Die? [yn]] new [none]
-# seed-32: turns old 140 new 356; prompt_stop old [depth=8 prompt=You die... Die? [yn]] new [none]
-# seed-33: turns old 1840 new 1834; prompt_stop old [none] new [none]
-# seed-34: turns old 356 new 1834; prompt_stop old [none] new [none]
-# seed-35: turns old 356 new 166; prompt_stop old [none] new [depth=8 prompt=You die... Die? [yn]]
-# seed-36: turns old 204 new 356; prompt_stop old [depth=8 prompt=You die... Die? [yn]] new [none]
-# seed-37: turns old 174 new 204; prompt_stop old [depth=8 prompt=You die... Die? [yn]] new [depth=8 prompt=You die... Die? [yn]]
-# seed-38: turns old 356 new 155; prompt_stop old [none] new [depth=8 prompt=You die... Die? [yn]]
-# seed-39: turns old 1840 new 878; prompt_stop old [none] new [none]
-# seed-40: turns old 94 new 148; prompt_stop old [depth=8 prompt=You die... Die? [yn]] new [depth=9 prompt=You die... Die? [yn]]
-keys	tools/keys/dive-depth-8-play.keys
-char	orc-barbarian-seed1-gate
+# summary turns_median: old 356 new 358
+# seed-1: turns old 1840 new 173; prompt_stop old [none] new [depth=8 prompt=You die... Die? [yn]]
+# seed-2: turns old 1840 new 356; prompt_stop old [none] new [none]
+# seed-3: turns old 1834 new 356; prompt_stop old [none] new [none]
+# seed-4: turns old 372 new 356; prompt_stop old [none] new [none]
+# seed-5: turns old 195 new 1840; prompt_stop old [depth=8 prompt=You die... Die? [yn]] new [none]
+# seed-6: turns old 1840 new 1840; prompt_stop old [none] new [none]
+# seed-7: turns old 22 new 360; prompt_stop old [depth=8 prompt=You die... Die? [yn]] new [depth=8 prompt=Do you want to stop searching (acid: a stunjelly)? [yn]]
+# seed-8: turns old 121 new 356; prompt_stop old [depth=8 prompt=You die... Die? [yn]] new [none]
+# seed-9: turns old 125 new 223; prompt_stop old [depth=9 prompt=You die... Die? [yn]] new [depth=8 prompt=You die... Die? [yn]]
+# seed-10: turns old 356 new 631; prompt_stop old [none] new [none]
+# seed-11: turns old 356 new 357; prompt_stop old [none] new [none]
+# seed-12: turns old 70 new 223; prompt_stop old [depth=8 prompt=You die... Die? [yn]] new [depth=8 prompt=You die... Die? [yn]]
+# seed-13: turns old 356 new 164; prompt_stop old [none] new [depth=8 prompt=You die... Die? [yn]]
+# seed-14: turns old 356 new 1840; prompt_stop old [none] new [none]
+# seed-15: turns old 1842 new 1840; prompt_stop old [none] new [none]
+# seed-16: turns old 1834 new 164; prompt_stop old [none] new [depth=8 prompt=You die... Die? [yn]]
+# seed-17: turns old 1120 new 940; prompt_stop old [none] new [none]
+# seed-18: turns old 1840 new 372; prompt_stop old [none] new [none]
+# seed-19: turns old 23 new 171; prompt_stop old [depth=8 prompt=You die... Die? [yn]] new [depth=8 prompt=You die... Die? [yn]]
+# seed-20: turns old 356 new 82; prompt_stop old [none] new [depth=8 prompt=You die... Die? [yn]]
+# seed-21: turns old 356 new 150; prompt_stop old [none] new [depth=8 prompt=You die... Die? [yn]]
+# seed-22: turns old 513 new 283; prompt_stop old [depth=8 prompt=Do you want to stop searching (cold: a dwarf)? [yn]] new [depth=8 prompt=You die... Die? [yn]]
+# seed-23: turns old 246 new 1840; prompt_stop old [depth=8 prompt=You die... Die? [yn]] new [none]
+# seed-24: turns old 64 new 77; prompt_stop old [depth=8 prompt=You die... Die? [yn]] new [depth=8 prompt=You die... Die? [yn]]
+# seed-25: turns old 1840 new 1840; prompt_stop old [none] new [none]
+# seed-26: turns old 42 new 356; prompt_stop old [depth=10 prompt=You die... Die? [yn]] new [none]
+# seed-27: turns old 769 new 1961; prompt_stop old [depth=8 prompt=Do you want to stop searching (soaking: a lizardman)? [yn]] new [none]
+# seed-28: turns old 1840 new 983; prompt_stop old [none] new [none]
+# seed-29: turns old 415 new 1840; prompt_stop old [none] new [none]
+# seed-30: turns old 1840 new 1834; prompt_stop old [none] new [none]
+# seed-31: turns old 372 new 126; prompt_stop old [none] new [depth=8 prompt=You die... Die? [yn]]
+# seed-32: turns old 356 new 709; prompt_stop old [none] new [depth=8 prompt=Do you want to stop searching (experience drain: a corporeal und]
+# seed-33: turns old 1834 new 1840; prompt_stop old [none] new [none]
+# seed-34: turns old 1834 new 1840; prompt_stop old [none] new [none]
+# seed-35: turns old 166 new 985; prompt_stop old [depth=8 prompt=You die... Die? [yn]] new [depth=8 prompt=Do you want to stop searching (slashing damage: a verbeeg)? [yn]]
+# seed-36: turns old 356 new 1533; prompt_stop old [none] new [none]
+# seed-37: turns old 204 new 240; prompt_stop old [depth=8 prompt=You die... Die? [yn]] new [depth=8 prompt=You die... Die? [yn]]
+# seed-38: turns old 155 new 414; prompt_stop old [depth=8 prompt=You die... Die? [yn]] new [depth=8 prompt=Do you want to stop searching (blunt damage: a sprite)? [yn]]
+# seed-39: turns old 878 new 321; prompt_stop old [none] new [depth=8 prompt=Do you want to stop searching (blunt damage: an elite ogre)? [yn]
+# seed-40: turns old 148 new 336; prompt_stop old [depth=9 prompt=You die... Die? [yn]] new [depth=8 prompt=Do you want to stop searching (soaking: a human)? [yn]]
+keys	tools/keys/dive-depth-8.keys
 first	1
-options	4f62631ed578169cb1a2ea3ed1f0b62628dae3098fe400457b980fdf684d671c
+options	41241aad3e5f7e61d5b69a1d321a5ab5cfb6995ff6f37ca8978018da26416aa2
 sessions	40
 played	40
 exits	0=40
 lines	0
 findings	0
-died	13
+died	12
 threat_frozen	0
+prompt_stop_seed	seed-1	depth=8 prompt=You die... Die? [yn]
 prompt_stop_seed	seed-12	depth=8 prompt=You die... Die? [yn]
+prompt_stop_seed	seed-13	depth=8 prompt=You die... Die? [yn]
+prompt_stop_seed	seed-16	depth=8 prompt=You die... Die? [yn]
 prompt_stop_seed	seed-19	depth=8 prompt=You die... Die? [yn]
-prompt_stop_seed	seed-22	depth=8 prompt=Do you want to stop searching (cold: a dwarf)? [yn]
-prompt_stop_seed	seed-23	depth=8 prompt=You die... Die? [yn]
+prompt_stop_seed	seed-20	depth=8 prompt=You die... Die? [yn]
+prompt_stop_seed	seed-21	depth=8 prompt=You die... Die? [yn]
+prompt_stop_seed	seed-22	depth=8 prompt=You die... Die? [yn]
 prompt_stop_seed	seed-24	depth=8 prompt=You die... Die? [yn]
-prompt_stop_seed	seed-26	depth=10 prompt=You die... Die? [yn]
-prompt_stop_seed	seed-27	depth=8 prompt=Do you want to stop searching (soaking: a lizardman)? [yn]
-prompt_stop_seed	seed-35	depth=8 prompt=You die... Die? [yn]
+prompt_stop_seed	seed-31	depth=8 prompt=You die... Die? [yn]
+prompt_stop_seed	seed-32	depth=8 prompt=Do you want to stop searching (experience drain: a corporeal und
+prompt_stop_seed	seed-35	depth=8 prompt=Do you want to stop searching (slashing damage: a verbeeg)? [yn]
 prompt_stop_seed	seed-37	depth=8 prompt=You die... Die? [yn]
-prompt_stop_seed	seed-38	depth=8 prompt=You die... Die? [yn]
-prompt_stop_seed	seed-40	depth=9 prompt=You die... Die? [yn]
-prompt_stop_seed	seed-5	depth=8 prompt=You die... Die? [yn]
-prompt_stop_seed	seed-7	depth=8 prompt=You die... Die? [yn]
-prompt_stop_seed	seed-8	depth=8 prompt=You die... Die? [yn]
-prompt_stop_seed	seed-9	depth=9 prompt=You die... Die? [yn]
-prompt_stop	15
-prompt_stop_other	2
+prompt_stop_seed	seed-38	depth=8 prompt=Do you want to stop searching (blunt damage: a sprite)? [yn]
+prompt_stop_seed	seed-39	depth=8 prompt=Do you want to stop searching (blunt damage: an elite ogre)? [yn
+prompt_stop_seed	seed-40	depth=8 prompt=Do you want to stop searching (soaking: a human)? [yn]
+prompt_stop_seed	seed-7	depth=8 prompt=Do you want to stop searching (acid: a stunjelly)? [yn]
+prompt_stop_seed	seed-9	depth=8 prompt=You die... Die? [yn]
+prompt_stop	18
+prompt_stop_other	6
 turns_sessions	40
-turns_median	356
-turns_seed	seed-1	1840
-turns_seed	seed-10	356
-turns_seed	seed-11	356
-turns_seed	seed-12	70
-turns_seed	seed-13	356
-turns_seed	seed-14	356
-turns_seed	seed-15	1842
-turns_seed	seed-16	1834
-turns_seed	seed-17	1120
-turns_seed	seed-18	1840
-turns_seed	seed-19	23
-turns_seed	seed-2	1840
-turns_seed	seed-20	356
-turns_seed	seed-21	356
-turns_seed	seed-22	513
-turns_seed	seed-23	246
-turns_seed	seed-24	64
+turns_median	358
+turns_seed	seed-1	173
+turns_seed	seed-10	631
+turns_seed	seed-11	357
+turns_seed	seed-12	223
+turns_seed	seed-13	164
+turns_seed	seed-14	1840
+turns_seed	seed-15	1840
+turns_seed	seed-16	164
+turns_seed	seed-17	940
+turns_seed	seed-18	372
+turns_seed	seed-19	171
+turns_seed	seed-2	356
+turns_seed	seed-20	82
+turns_seed	seed-21	150
+turns_seed	seed-22	283
+turns_seed	seed-23	1840
+turns_seed	seed-24	77
 turns_seed	seed-25	1840
-turns_seed	seed-26	42
-turns_seed	seed-27	769
-turns_seed	seed-28	1840
-turns_seed	seed-29	415
-turns_seed	seed-3	1834
-turns_seed	seed-30	1840
-turns_seed	seed-31	372
-turns_seed	seed-32	356
-turns_seed	seed-33	1834
-turns_seed	seed-34	1834
-turns_seed	seed-35	166
-turns_seed	seed-36	356
-turns_seed	seed-37	204
-turns_seed	seed-38	155
-turns_seed	seed-39	878
-turns_seed	seed-4	372
-turns_seed	seed-40	148
-turns_seed	seed-5	195
+turns_seed	seed-26	356
+turns_seed	seed-27	1961
+turns_seed	seed-28	983
+turns_seed	seed-29	1840
+turns_seed	seed-3	356
+turns_seed	seed-30	1834
+turns_seed	seed-31	126
+turns_seed	seed-32	709
+turns_seed	seed-33	1840
+turns_seed	seed-34	1840
+turns_seed	seed-35	985
+turns_seed	seed-36	1533
+turns_seed	seed-37	240
+turns_seed	seed-38	414
+turns_seed	seed-39	321
+turns_seed	seed-4	356
+turns_seed	seed-40	336
+turns_seed	seed-5	1840
 turns_seed	seed-6	1840
-turns_seed	seed-7	22
-turns_seed	seed-8	121
-turns_seed	seed-9	125
+turns_seed	seed-7	360
+turns_seed	seed-8	356
+turns_seed	seed-9	223

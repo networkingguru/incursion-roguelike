@@ -1,5 +1,6 @@
 #!/bin/bash
-# gate: cheap
+# gate: live
+# fact: the count of format-string warnings the compiler reports -- control: the committed tools/format_strings.baseline and a fixed compiler invocation; no game session runs, so no seed enters
 # Every printf-style format string in the engine agrees with its arguments.
 #
 # Usage: tools/check_format_strings.sh              # check

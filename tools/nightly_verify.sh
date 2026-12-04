@@ -45,7 +45,9 @@
 #
 #   # gate: cheap              deterministic, needs no build, costs seconds
 #   # gate: cheap --selftest   the same, with arguments; @base becomes the ref
-#   # gate: live               the same, but it plays the game and needs a build
+#   # gate: live               runs in the full gate; under --landing only when
+#                              the landing changes it (or names it as a
+#                              # gate-subject:). It may need a build or be slow.
 #   # gate: none <reason>      not for the gate, and the reason says why
 #
 # This script globs tools/check_* and reads those markers, so a new check joins
@@ -70,7 +72,8 @@
 #   the layout sweep        does this build still play the same game when its
 #                           objects move? The inc-dhc class, about an hour a
 #                           site to hunt by hand.
-#   the soak                40 seeded sessions against each of the nine
+#   the soak                40 seeded sessions (10 in a landing, against
+#                           tools/gates/landing/) against each of the nine
 #                           tools/gates/dive-depth-<d>.baseline files, a few minutes. It is the canary the ratchet is
 #                           not: it names no rule, and reports a new complaint
 #                           in several sessions at once, fewer sessions
@@ -809,9 +812,11 @@ STEPS=(
     "tools/gate_compare.sh	tools/gate_compare.sh --from <the run it kept>"
 )
 
-# The soak only; spec §4.2. A landing runs this and nothing else.
+# The soak only; spec §4.2. A landing runs this and nothing else. It plays 10
+# sessions per depth against tools/gates/landing/*.baseline, and a missing
+# landing baseline is red (gate_compare --landing); the full gate plays 40.
 LANDING_STEPS=(
-    "tools/gate_compare.sh	tools/gate_compare.sh --from <the run it kept>"
+    "tools/gate_compare.sh --landing	tools/gate_compare.sh --landing --from <the run it kept>"
 )
 
 # The selftest points this at a file of made-up steps, one "<command><TAB><hint>"
