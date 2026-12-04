@@ -37,7 +37,6 @@ INCURSION_CLOAK_DMG_PROBE	pre-registry	-
 INCURSION_COMPANION_TRAP_PROBE	pre-registry	-
 INCURSION_CONCENT_MONSTER_PROBE	pre-registry	-
 INCURSION_CONCENT_PROBE	pre-registry	-
-INCURSION_CONE_FACING_PROBE	inc-0hdyu	self-test of the cone predicate and the nearest-direction helper; exits 1 on a failure
 INCURSION_CONE_LIGHT_PROBE	inc-0hdyu	bullseye lantern cone probe: footprint after a move, a melee blow and a throw (tools/check_cone_light.sh)
 INCURSION_CONE_PROBE	inc-epzc0	cone shape probe: quarter circle, hallway, wall, off-axis, wave, prediction, breaths, items (tools/check_cone_shape.sh)
 INCURSION_COSMETIC_BURN	pre-registry	-
@@ -49,7 +48,6 @@ INCURSION_DISBELIEF_PROBE	pre-registry	-
 INCURSION_DMGPOST_PROBE	pre-registry	-
 INCURSION_DOORGEN_PROBE	pre-registry	-
 INCURSION_DOORPICK_PROBE	pre-registry	-
-INCURSION_DOORSTUCK_MIN	inc-zm6li	lowers the door-stuck streak floor of 10, for tools/measure_door_stuck.py
 INCURSION_DOOR_BOLT_PROBE	pre-registry	-
 INCURSION_DOOR_LOCK_ROLL	pre-registry	-
 INCURSION_DOOR_PROBE	pre-registry	-
@@ -180,7 +178,6 @@ INCURSION_QUIET_PROBE	pre-registry	-
 INCURSION_RANGED_ILLUSION_PROBE	pre-registry	-
 INCURSION_READ_LIGHT_PROBE	pre-registry	-
 INCURSION_RECORD_CHAR	inc-10v7f	file to record the creation decisions to as a .char text
-INCURSION_REEL_DUMP	inc-0hdyu	console build only: the lantern reel clips write one screen dump per facing to logs/screens
 INCURSION_REEL_SCENE_OFF	inc-jw0hw	effect reel probe places no creatures, corpses or items for its effect to act on (tools/check_effect_reel_scenes.sh --red)
 INCURSION_REMOVE_PROBE	pre-registry	-
 INCURSION_RENAMED_EXTRA	pre-registry	-

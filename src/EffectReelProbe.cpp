@@ -27,9 +27,6 @@ extern void AnimSpeedReport(int option);
 extern int16 Silence;
 extern bool isExchange;
 extern void LOFSetForcedRoll(int8 r);
-#ifdef POSIX_TERM
-extern void ReelScreenDump(const char *label);   /* src/Wposix.cpp */
-#endif
 extern void LOFSetForcedSaveThrowRoll(int8 r);
 extern void LOFClearForcedSaveThrowRoll();
 extern Trap *SkullTrapPlace(Player *pl, Map *mp, rID trapR, rID skull, rID skullSpell, int x, int y);
@@ -860,17 +857,6 @@ void WeaponReel(Player *pl, Map *mp, rID floor, rID wall, const char *only, cons
 /* inc-0hdyu: the lantern clips. The player carries one lit lantern in a dark room with one wall pillar, and turns through four facings: a step
    east, a step south, a punch at a hobgoblin to the west, a Magic Missile at a hobgoblin northeast and off the diagonal. "brass lantern" is the
    round light, "bullseye lantern" the cone; the two clips run the same moves, so the pair shows what the cone changes. */
-/* The console build's screen dump of one facing, when INCURSION_REEL_DUMP is set: logs/screens/<n>-<key>-<facing>.txt. */
-void LanternDump(const char *key, const char *facing) {
-#ifdef POSIX_TERM
-    if (!getenv("INCURSION_REEL_DUMP")) return;
-    char label[120];
-    snprintf(label, sizeof label, "%s-%s", Sanitize(key).c_str(), facing);
-    ReelScreenDump(label);
-#else
-    (void)key; (void)facing;
-#endif
-}
 
 /* The terrain within 12 squares of the carrier, as REEL_TERRAIN lines: # solid, . open floor, @ the carrier. */
 void LanternTerrain(Player *pl, Map *mp, const char *key, const char *facing) {
@@ -923,7 +909,6 @@ void LanternClip(Player *pl, Map *mp, rID floor, rID wall, const char *key, int 
     ThrowDir(EV_MOVE, EAST, pl);
     Silence = 0;
     WRefresh(pl);
-    LanternDump(key, "east");
     LanternTerrain(pl, mp, key, "east");
     Error("REEL_LANTERN %s east player %d,%d facing %d", key, (int)pl->x, (int)pl->y, (int)pl->Facing);
     pl->MyTerm->StopWatch(1200);
@@ -931,7 +916,6 @@ void LanternClip(Player *pl, Map *mp, rID floor, rID wall, const char *key, int 
     ThrowDir(EV_MOVE, SOUTH, pl);
     Silence = 0;
     WRefresh(pl);
-    LanternDump(key, "south");
     LanternTerrain(pl, mp, key, "south");
     Error("REEL_LANTERN %s south player %d,%d facing %d", key, (int)pl->x, (int)pl->y, (int)pl->Facing);
     pl->MyTerm->StopWatch(1200);
@@ -945,7 +929,6 @@ void LanternClip(Player *pl, Map *mp, rID floor, rID wall, const char *key, int 
     Silence = 0;
     LOFSetForcedRoll(0);
     WRefresh(pl);
-    LanternDump(key, "west");
     LanternTerrain(pl, mp, key, "west");
     Error("REEL_LANTERN %s west player %d,%d facing %d", key, (int)pl->x, (int)pl->y, (int)pl->Facing);
     pl->MyTerm->StopWatch(1200);
@@ -959,7 +942,6 @@ void LanternClip(Player *pl, Map *mp, rID floor, rID wall, const char *key, int 
     ReThrow(EV_CAST, ce);
     Silence = 0;
     WRefresh(pl);
-    LanternDump(key, "northeast");
     LanternTerrain(pl, mp, key, "northeast");
     Error("REEL_LANTERN %s northeast player %d,%d facing %d", key, (int)pl->x, (int)pl->y, (int)pl->Facing);
     pl->MyTerm->StopWatch(1500);
