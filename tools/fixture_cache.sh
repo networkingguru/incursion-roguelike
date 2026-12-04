@@ -42,7 +42,10 @@
 # (A10, B8): a file of `<name><TAB><key>` lines. For a pinned name the lookup
 # serves exactly that key's entry, never builds it, and exits 2 when the entry
 # is missing. A name the file does not list is looked up as usual. --key ignores
-# the pin: it prints the key the current inputs give.
+# the pin: it prints the key the current inputs give. The eviction never deletes
+# an entry whose key a pin record names: every readable file in the registry
+# $STATE_DIR/fixture-pins.d/ (a symlink to a record is allowed) and
+# $INCURSION_FIXTURE_PIN (bead inc-17a7w). Pinned entries do not count toward the 3.
 #
 # Exit: 0 printed; 2 bad usage, a missing input, or a pinned entry that is gone;
 # 10 and the binary's own codes are tools/build_fixture.sh's (its BUILD FAILED
@@ -208,12 +211,24 @@ mv -f "$TMP/$NAME.sheet.txt" "$ENTRY/$NAME.sheet.txt" || exit 2
 mv -f "$TMP/$NAME.sav" "$ENTRY/$NAME.sav" || exit 2
 printf '%s\t%s\t%s\n' "$NAME" "$KEY" "$DUMPHASH" >> "$BUILDLOG"
 
-# Keep the 3 newest keys of this name (A13).
+# Keep the 3 newest unpinned keys of this name (A13). A key that a pin record
+# names is never deleted and does not count toward the 3 (inc-17a7w).
+PINNED=""
+for rec in "$STATE_DIR"/fixture-pins.d/* "${INCURSION_FIXTURE_PIN:-}"; do
+    [ -n "$rec" ] && [ -f "$rec" ] && [ -r "$rec" ] || continue
+    PINNED="$PINNED
+$(awk -F'\t' -v n="$NAME" '$1 == n { print $2 }' "$rec" 2> /dev/null)"
+done
+PINNED="$PINNED
+"
 N=0
 while IFS= read -r sav; do
+    d="$(dirname "$sav")"
+    case "$PINNED" in *"
+$(basename "$d")
+"*) continue ;; esac
     N=$((N + 1))
     [ "$N" -gt 3 ] || continue
-    d="$(dirname "$sav")"
     rm -f "$d/$NAME.sav" "$d/$NAME.sheet.txt"
     rmdir "$d" 2> /dev/null
 done < <(ls -t "$CACHE"/*/"$NAME.sav" 2> /dev/null)
