@@ -2172,6 +2172,9 @@ if [ "$MODE" = "record" ]; then
         done
         if [ "$pin_ok" = 1 ]; then
             mv -f "$pins" "$FIXTURE_PIN_RECORD"
+            # Register the record so the keep-3 eviction in fixture_cache.sh spares its entries (inc-17a7w).
+            mkdir -p "$ROOT/logs/fixture-pins.d" &&
+                ln -sf "$FIXTURE_PIN_RECORD" "$ROOT/logs/fixture-pins.d/nightly-verify"
             echo "recorded $(wc -l < "$FIXTURE_PIN_RECORD" | tr -d ' ') fixture pin(s) in $FIXTURE_PIN_RECORD"
         else
             rm -f "$pins"
