@@ -24,12 +24,27 @@
 # predicted time writes exactly one ALERT with a sample and still finishes with
 # its own exit code; one within 2x, or with no predicted time, writes nothing.
 # Cases 7-12 run side by side, each in its own scratch repo, to keep the wall time.
+# Cases 7-9 run the one-bead-at-a-time path (INCURSION_FINISH_BATCH=0): the queue
+# and lock code they measure is the same code the batch path and its fallback use.
+# Cases 13-18 (inc-knbz5) check the batched landing, with a stand-in for
+# tools/nightly_verify.sh that logs every call (where it ran, which beads were in the
+# tree, whether it reused a pass record):
+#   13  three beads queued behind a planted lock land after ONE batch gate.
+#   14  one bead's batch gate reuses the pass record its own gate left.
+#   15  a red batch lands each bead alone in ticket order; only the bad bead stops.
+#   16  a bead that conflicts with an earlier batch bead drops out; the rest land.
+#   17  a bead that fails its own gate before the queue never takes a ticket.
+#   18  a leader killed mid-gate strands nobody: the next head leads a new batch.
+#   19  the batch tree is a persistent Incursion-batch-<base> worktree; a second batch
+#       reuses it and finds no pass record an earlier batch left.
 #
-#   tools/check_finish_bead_lock.sh --prove-red   (0 when both mutations go red)
+#   tools/check_finish_bead_lock.sh --prove-red   (0 when all four mutations go red)
 #
-# --prove-red runs two mutations. (1) The head test takes the HIGHEST live ticket,
+# --prove-red runs four mutations. (1) The head test takes the HIGHEST live ticket,
 # not the lowest, on the copied script: cases 7-9 must fail. (2) SLOW_WATCH_MUTATE=
-# invert-threshold breaks the 2x comparison: case 10 must fail.
+# invert-threshold breaks the 2x comparison: case 10 must fail. (3) Batching is
+# switched off in the copied script: cases 13 and 14 must fail. (4) The batch tree
+# is put outside every Incursion folder: case 19 must fail.
 #
 # fact: landing order -- each landing's gate appends its bead to a file, and a landing waits on a ticket held by its predecessor (wait_ticket), not on a sleep
 # fact: when a landing holds its place -- wait_ticket polls for its ticket file with a deadline
@@ -43,6 +58,14 @@
 # fact: the alert file and sample directory -- INCURSION_FAST_ALERT_FILE in the case's own mktemp dir
 # fact: the sample's content -- only that it exists and is not empty, never matched
 # fact: the real bead database and repository -- a scratch repo and a fake bd under mktemp (build_repo)
+# fact: which beads share a batch (cases 13-18) -- the check plants a live lock, starts each landing only after the previous one holds its ticket (wait_ticket), then removes the lock
+# fact: what the gate sees (cases 13-18) -- a fake tools/nightly_verify.sh committed in the scratch repo; it logs where it ran and which bead files the tree holds
+# fact: a red batch (case 15) -- two beads add pair-a.txt and pair-b.txt, which the fake gate calls red only together; neither is red alone
+# fact: a conflicting bead (case 16) -- two beads add shared.txt with different content
+# fact: a bead red before the queue (case 17) -- the bead adds RED.txt, which the fake gate calls red
+# fact: where the batch gate runs (case 19) -- the fake gate appends its working directory to $FAKE_GATE_LOG.env; the scratch repo fixes the parent folder and the base (master)
+# fact: a pass record left by an earlier batch (case 19) -- the check plants STALE in the batch tree's logs/nightly-verify-base.txt before the second landing
+# fact: where a leader dies (case 18) -- the fake gate waits on a hold file inside the batch gate; the check kills the leader there
 #
 # It is `gate: cheap` so the gate runs it automatically, which means it MUST
 # finish fast and MUST NOT hang. INCURSION_FINISH_GATE below substitutes a
@@ -55,7 +78,8 @@ set -uo pipefail
 unset INCURSION_FINISH_GATE INCURSION_BASE_BRANCH INCURSION_FINISH_LOCK_POLL \
       NIGHTLY_VERIFY_STATE NIGHTLY_CHECK_DIR NIGHTLY_BASE_REF \
       INCURSION_LANDING_PREDICTED_S INCURSION_FAST_ALERT_FILE SLOW_WATCH_MUTATE \
-      INCURSION_GATE_STATUS_DIR INCURSION_CHECK_TIMING_LOG
+      INCURSION_GATE_STATUS_DIR INCURSION_CHECK_TIMING_LOG INCURSION_FINISH_BATCH \
+      FAKE_GATE_LOG FAKE_GATE_HOLD FAKE_GATE_ON
 
 # A fixture landing tests the lock and merge, not machine load (inc-rwha).
 export INCURSION_LOAD_GUARD_OFF=1
@@ -87,6 +111,37 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# A stand-in for tools/nightly_verify.sh (inc-knbz5). One log line per call:
+# `full|reuse bead|batch <bead files in the tree>`. A green run leaves a pass record
+# (its tree); a --landing --reuse-pass run that finds its own tree in the record logs
+# `reuse` and does nothing, as the real gate does. RED.txt, or pair-a.txt together with
+# pair-b.txt, makes a full run red. A batch-tree full run waits while $FAKE_GATE_HOLD exists.
+write_fake_gate() { # write_fake_gate <path>
+    cat >"$1" <<'FAKEGATE' || return 1
+#!/bin/bash
+tree="$(git rev-parse 'HEAD^{tree}')"
+case "$(basename "$PWD")" in Incursion-batch-*|.finish-bead-batch-*) where=batch ;; *) where=bead ;; esac
+if [ "$where" = batch ]; then
+    printf 'cwd %s\nbase %s\n' "$PWD" "$(cat logs/nightly-verify-base.txt 2>/dev/null || echo none)" >>"$FAKE_GATE_LOG.env"
+fi
+files="$(ls | grep '^inc-.*\.txt$' | tr '\n' ' ' | sed 's/ $//')"
+if [ "$*" = "--landing --reuse-pass" ] && [ "$(cat logs/nightly-verify-pass.txt 2>/dev/null)" = "$tree" ]; then
+    echo "reuse $where $files" >>"$FAKE_GATE_LOG"
+    exit 0
+fi
+echo "full $where $files" >>"$FAKE_GATE_LOG"
+if [ "$where" = batch ] && [ -n "${FAKE_GATE_HOLD:-}" ]; then
+    i=0
+    while [ -e "$FAKE_GATE_HOLD" ] && [ "$i" -lt 300 ]; do sleep 0.2; i=$((i + 1)); done
+fi
+[ -e RED.txt ] && exit 1
+[ -e pair-a.txt ] && [ -e pair-b.txt ] && exit 1
+mkdir -p logs && printf '%s' "$tree" >logs/nightly-verify-pass.txt
+exit 0
+FAKEGATE
+    chmod +x "$1"
+}
+
 # The scratch repo. Modeled on selftest_merge_repo in finish_bead.sh: the main
 # worktree is the shared checkout (so SHARED resolves inside the scratch repo,
 # not the real one), master is checked out at master-checkout so the merge lands
@@ -114,6 +169,16 @@ build_repo() { # build_repo <bead>... ; prints the scratch root
         sed -i '' 's/sort # queue-order/sort -r # queue-order/' \
             "$tmp/work/Incursion/tools/finish_bead.sh" || return 1
         cmp -s "$SCRIPT" "$tmp/work/Incursion/tools/finish_bead.sh" && return 1
+    elif [ "$MUTATE" -eq 3 ]; then
+        # The batch tree is back outside every Incursion folder (it was in TMPDIR).
+        sed -i '' 's|^    BATCH_TREE="$WORKTREE_PARENT/${WORKTREE_PREFIX}batch-${BASE_BRANCH//\\//-}"$|    BATCH_TREE="$WORKTREE_PARENT/.finish-bead-batch-$$"|' \
+            "$tmp/work/Incursion/tools/finish_bead.sh" || return 1
+        cmp -s "$SCRIPT" "$tmp/work/Incursion/tools/finish_bead.sh" && return 1
+    elif [ "$MUTATE" -eq 2 ]; then
+        # Batching is off: every bead lands alone, the gate under the lock.
+        sed -i '' 's/^BATCHING="${INCURSION_FINISH_BATCH:-1}"$/BATCHING=0/' \
+            "$tmp/work/Incursion/tools/finish_bead.sh" || return 1
+        cmp -s "$SCRIPT" "$tmp/work/Incursion/tools/finish_bead.sh" && return 1
     fi
     # STEP 2b runs check_bead_evidence.py, which runs bd show. The fake bd
     # gives every bead one acceptance criterion and never reaches the real
@@ -134,6 +199,16 @@ echo "unknown bead" >&2
 exit 1
 FAKE
     chmod +x "$tmp/bin/bd" || return 1
+
+    if [ "${FAKE_GATE_ON:-0}" -eq 1 ]; then
+        # The default gate is tools/nightly_verify.sh, run in a worktree or on the
+        # batch tree, so a stand-in must be in the tree master holds.
+        write_fake_gate "$tmp/work/Incursion/tools/nightly_verify.sh" || return 1
+        printf 'logs/\n' >>"$tmp/work/Incursion/.git/info/exclude" || return 1
+        git -C "$tmp/work/Incursion" add -f tools/nightly_verify.sh || return 1
+        git -C "$tmp/work/Incursion" commit -q -m "fake gate" || return 1
+        git -C "$tmp/work/Incursion" branch -f master trunk || return 1
+    fi
 
     for bead in "$@"; do
         git -C "$tmp/work/Incursion" worktree add -q -b "$bead" \
@@ -200,7 +275,10 @@ case_serialisation() {
     sha_a="$(bead_sha "$tmp" inc-lcka)" || { bad "case 1: no inc-lcka commit"; rm -rf "$tmp"; return 2; }
     sha_b="$(bead_sha "$tmp" inc-lckb)" || { bad "case 1: no inc-lckb commit"; rm -rf "$tmp"; return 2; }
 
-    PATH="$tmp/bin:$PATH" INCURSION_FINISH_GATE="sleep 3" INCURSION_FINISH_LOCK_POLL=0.3 \
+    # inc-knbz5: a landing now runs its pre-queue steps (about two seconds) before it
+    # reaches the queue, and a named gate runs under the lock, so the holder's gate is
+    # longer and the waiting line is awaited, not read at an instant.
+    PATH="$tmp/bin:$PATH" INCURSION_FINISH_GATE="sleep 7" INCURSION_FINISH_LOCK_POLL=0.3 \
         "$copy" inc-lcka >"$tmp/a.out" 2>&1 &
     pida=$!
     CHILD_PIDS+=("$pida")
@@ -220,7 +298,7 @@ case_serialisation() {
     else
         ok "case 1: inc-lckb had not merged 1 s in"
     fi
-    if grep -q "inc-lcka is landing on master" "$tmp/b.out"; then
+    if wait_line "$tmp/b.out" "inc-lcka is landing on master" 15; then
         ok "case 1: inc-lckb printed the waiting line naming inc-lcka"
     else
         bad "case 1: inc-lckb never named inc-lcka as the holder"
@@ -528,7 +606,11 @@ wait_line() { # wait_line <file> <fixed-string> <seconds>
 
 LPID=0
 start_landing() { # start_landing <tmp> <bead> <gate>; sets LPID
+    # inc-knbz5: cases 7-9 measure the queue and lock code on the one-bead-at-a-time path.
+    # The batch path takes and keeps the same tickets and lock, but a leader runs one
+    # gate for the whole batch, so a gate that logs "its bead" cannot count the order.
     PATH="$1/bin:$PATH" INCURSION_FINISH_GATE="$3" INCURSION_FINISH_LOCK_POLL=0.3 \
+        INCURSION_FINISH_BATCH=0 \
         "$1/work/Incursion/tools/finish_bead.sh" "$2" >"$1/$2.out" 2>&1 &
     LPID=$!
     CHILD_PIDS+=("$LPID")
@@ -688,6 +770,305 @@ case_hung_guard() {
     return 0
 }
 
+# ---------------------------------------------------------------------------
+# Cases 13-18: the batched landing. inc-knbz5. Every landing runs the default gate,
+# which in the scratch repo is write_fake_gate's tools/nightly_verify.sh; its log
+# (gate.log) is the oracle. A planted live lock keeps every landing waiting in the
+# queue until the check removes it, so the batch holds exactly the beads whose
+# tickets the check saw (wait_ticket) before it let the lock go.
+# ---------------------------------------------------------------------------
+start_fake_landing() { # start_fake_landing <tmp> <bead>; sets LPID
+    env PATH="$1/bin:$PATH" INCURSION_FINISH_LOCK_POLL=0.3 FAKE_GATE_LOG="$1/gate.log" \
+        FAKE_GATE_HOLD="${FAKE_GATE_HOLD:-}" \
+        "$1/work/Incursion/tools/finish_bead.sh" "$2" >"$1/$2.out" 2>&1 &
+    LPID=$!
+    CHILD_PIDS+=("$LPID")
+}
+
+plant_lock() { # plant_lock <tmp>: a live holder, so a landing that starts now queues behind it
+    local lock="$1/work/Incursion/.git/finish-bead-locks/master.lock" st
+    mkdir -p "$lock" || return 1
+    printf '%s\n' "$$" >"$lock/pid"
+    printf '%s\n' "inc-planted" >"$lock/bead"
+    st="$(ps -o lstart= -p "$$" 2>/dev/null)"
+    [ -z "$st" ] || printf '%s\n' "$st" >"$lock/started"
+}
+
+bead_add() { # bead_add <tmp> <bead> <file> <text>: one more commit on the bead's branch
+    printf '%s\n' "$4" >"$1/work/Incursion-$2/$3" || return 1
+    git -C "$1/work/Incursion-$2" add "$3" || return 1
+    git -C "$1/work/Incursion-$2" commit -q -m "$2 adds $3" || return 1
+}
+
+expect_exit() { # expect_exit <case> <bead> <pid> <want>
+    if wait_pid "$3" 90; then
+        [ "$WAIT_RC" -eq "$4" ] && ok "$1: $2 exited $4" || bad "$1: $2 exited $WAIT_RC, wanted $4"
+    else
+        kill "$3" 2>/dev/null
+        bad "$1: $2 did not finish within 90 s"
+    fi
+}
+
+count_log() { grep -c -- "$2" "$1/gate.log" 2>/dev/null || true; }
+
+queue_left() { ls "$1/work/Incursion/.git/finish-bead-locks/master.queue" 2>/dev/null | tr '\n' ' '; }
+
+case_batch_one_gate() {
+    local tmp lock q pa pb pc sa sb sc n
+    tmp="$(FAKE_GATE_ON=1 build_repo inc-bxa inc-bxb inc-bxc)" || { bad "case 13: could not build the repo"; return 2; }
+    lock="$tmp/work/Incursion/.git/finish-bead-locks/master.lock"
+    q="$tmp/work/Incursion/.git/finish-bead-locks/master.queue"
+    sa="$(bead_sha "$tmp" inc-bxa)"; sb="$(bead_sha "$tmp" inc-bxb)"; sc="$(bead_sha "$tmp" inc-bxc)"
+    : >"$tmp/gate.log"
+    plant_lock "$tmp" || { bad "case 13: could not plant the lock"; return 2; }
+    start_fake_landing "$tmp" inc-bxa; pa=$LPID
+    wait_ticket "$q" inc-bxa 30 || { bad "case 13: inc-bxa took no ticket"; rm -rf "$lock"; return 2; }
+    start_fake_landing "$tmp" inc-bxb; pb=$LPID
+    wait_ticket "$q" inc-bxb 30 || { bad "case 13: inc-bxb took no ticket"; rm -rf "$lock"; return 2; }
+    start_fake_landing "$tmp" inc-bxc; pc=$LPID
+    wait_ticket "$q" inc-bxc 30 || { bad "case 13: inc-bxc took no ticket"; rm -rf "$lock"; return 2; }
+    rm -rf "$lock"
+    expect_exit "case 13" inc-bxa "$pa" 0
+    expect_exit "case 13" inc-bxb "$pb" 0
+    expect_exit "case 13" inc-bxc "$pc" 0
+    is_ancestor "$tmp" "$sa" && is_ancestor "$tmp" "$sb" && is_ancestor "$tmp" "$sc" \
+        && ok "case 13: all three beads are on master" || bad "case 13: a bead is not on master"
+    n="$(count_log "$tmp" ' batch ')"
+    [ "$n" = 1 ] && ok "case 13: one gate ran on the batch tree" || bad "case 13: $n gates ran on a batch tree, wanted 1"
+    grep -q '^full batch inc-bxa.txt inc-bxb.txt inc-bxc.txt$' "$tmp/gate.log" \
+        && ok "case 13: that gate saw all three beads, in ticket order" || bad "case 13: the batch gate did not see all three beads"
+    n="$(count_log "$tmp" '^full bead ')"
+    [ "$n" = 3 ] && ok "case 13: each bead's own gate ran once, before the queue" || bad "case 13: $n bead gates ran, wanted 3"
+    n="$(git -C "$tmp/work/Incursion" log master --merges --format=%s | grep -c '^Merge inc-bx')"
+    [ "$n" = 3 ] && ok "case 13: master holds one merge commit per bead" || bad "case 13: master holds $n bead merge commits, wanted 3"
+    grep -q "landed in a batch" "$tmp/inc-bxb.out" && ok "case 13: a follower reports it landed in a batch" \
+        || bad "case 13: inc-bxb never said it landed in a batch"
+    [ -z "$(queue_left "$tmp")" ] && [ ! -d "$lock" ] && ok "case 13: no ticket and no lock left" \
+        || bad "case 13: left behind: tickets '$(queue_left "$tmp")'"
+    [ -d "$tmp/work/Incursion-batch-master" ] && ok "case 13: the batch tree stays for the next batch" || bad "case 13: the batch tree is gone"
+    if [ "$FAIL" -ne 0 ]; then
+        echo "---- gate.log ----"; cat "$tmp/gate.log"
+        for p in inc-bxa inc-bxb inc-bxc; do echo "---- $p output ----"; cat "$tmp/$p.out"; done
+    fi
+    rm -rf "$tmp"
+    return 0
+}
+
+case_batch_of_one_reuses() {
+    local tmp pa sa
+    tmp="$(FAKE_GATE_ON=1 build_repo inc-bra)" || { bad "case 14: could not build the repo"; return 2; }
+    sa="$(bead_sha "$tmp" inc-bra)"
+    : >"$tmp/gate.log"
+    start_fake_landing "$tmp" inc-bra; pa=$LPID
+    expect_exit "case 14" inc-bra "$pa" 0
+    is_ancestor "$tmp" "$sa" && ok "case 14: the bead is on master" || bad "case 14: the bead is not on master"
+    grep -q '^full bead inc-bra.txt$' "$tmp/gate.log" && ok "case 14: its own gate ran once, in its worktree" \
+        || bad "case 14: its own gate did not run in its worktree"
+    grep -q '^reuse batch inc-bra.txt$' "$tmp/gate.log" && ok "case 14: the batch gate reused that pass" \
+        || bad "case 14: the batch gate did not reuse the bead's pass record"
+    [ "$(count_log "$tmp" '^full batch')" = 0 ] && ok "case 14: no full gate ran on the batch tree" \
+        || bad "case 14: a full gate ran on the batch tree"
+    if [ "$FAIL" -ne 0 ]; then echo "---- gate.log ----"; cat "$tmp/gate.log"; echo "---- output ----"; cat "$tmp/inc-bra.out"; fi
+    rm -rf "$tmp"
+    return 0
+}
+
+case_batch_red_fallback() {
+    local tmp lock q pa pb pc sa sb sc tail3
+    tmp="$(FAKE_GATE_ON=1 build_repo inc-bya inc-byb inc-byc)" || { bad "case 15: could not build the repo"; return 2; }
+    lock="$tmp/work/Incursion/.git/finish-bead-locks/master.lock"
+    q="$tmp/work/Incursion/.git/finish-bead-locks/master.queue"
+    bead_add "$tmp" inc-bya pair-a.txt a && bead_add "$tmp" inc-byb pair-b.txt b || { bad "case 15: could not extend the beads"; return 2; }
+    sa="$(bead_sha "$tmp" inc-bya)"; sb="$(bead_sha "$tmp" inc-byb)"; sc="$(bead_sha "$tmp" inc-byc)"
+    : >"$tmp/gate.log"
+    plant_lock "$tmp" || { bad "case 15: could not plant the lock"; return 2; }
+    start_fake_landing "$tmp" inc-bya; pa=$LPID
+    wait_ticket "$q" inc-bya 30 || { bad "case 15: inc-bya took no ticket"; rm -rf "$lock"; return 2; }
+    start_fake_landing "$tmp" inc-byb; pb=$LPID
+    wait_ticket "$q" inc-byb 30 || { bad "case 15: inc-byb took no ticket"; rm -rf "$lock"; return 2; }
+    start_fake_landing "$tmp" inc-byc; pc=$LPID
+    wait_ticket "$q" inc-byc 30 || { bad "case 15: inc-byc took no ticket"; rm -rf "$lock"; return 2; }
+    rm -rf "$lock"
+    expect_exit "case 15" inc-bya "$pa" 0
+    expect_exit "case 15" inc-byb "$pb" 1
+    expect_exit "case 15" inc-byc "$pc" 0
+    is_ancestor "$tmp" "$sa" && ok "case 15: the good bead inc-bya is on master" || bad "case 15: inc-bya is not on master"
+    is_ancestor "$tmp" "$sc" && ok "case 15: the good bead inc-byc is on master" || bad "case 15: inc-byc is not on master"
+    is_ancestor "$tmp" "$sb" && bad "case 15: the bad bead inc-byb reached master" || ok "case 15: the bad bead inc-byb did not reach master"
+    grep -q "the gate is red on inc-byb" "$tmp/inc-byb.out" && ok "case 15: inc-byb stopped on its own red gate" \
+        || bad "case 15: inc-byb did not report its own red gate"
+    [ "$(count_log "$tmp" '^full batch')" = 1 ] && ok "case 15: one gate ran on the batch tree, and it was red" \
+        || bad "case 15: want one batch gate, found $(count_log "$tmp" '^full batch')"
+    # After the red batch gate: one gate per bead, alone, in ticket order.
+    tail3="$(grep -A3 '^full batch' "$tmp/gate.log" | tail -3 | sed 's/^[a-z]* //' | tr '\n' '|')"
+    [ "$tail3" = "bead inc-bya.txt|bead inc-bya.txt inc-byb.txt|bead inc-bya.txt inc-byc.txt|" ] \
+        && ok "case 15: each bead then ran its own gate in ticket order, on the base as it then stood" \
+        || bad "case 15: the gates after the red batch were: $tail3"
+    [ -z "$(queue_left "$tmp")" ] && [ ! -d "$lock" ] && ok "case 15: no ticket and no lock left" \
+        || bad "case 15: left behind: tickets '$(queue_left "$tmp")'"
+    if [ "$FAIL" -ne 0 ]; then
+        echo "---- gate.log ----"; cat "$tmp/gate.log"
+        for p in inc-bya inc-byb inc-byc; do echo "---- $p output ----"; cat "$tmp/$p.out"; done
+    fi
+    rm -rf "$tmp"
+    return 0
+}
+
+case_batch_conflict_drops() {
+    local tmp lock q pa pb pc sa sb sc dirty
+    tmp="$(FAKE_GATE_ON=1 build_repo inc-bza inc-bzb inc-bzc)" || { bad "case 16: could not build the repo"; return 2; }
+    lock="$tmp/work/Incursion/.git/finish-bead-locks/master.lock"
+    q="$tmp/work/Incursion/.git/finish-bead-locks/master.queue"
+    bead_add "$tmp" inc-bza shared.txt "from a" && bead_add "$tmp" inc-bzb shared.txt "from b" || { bad "case 16: could not extend the beads"; return 2; }
+    sa="$(bead_sha "$tmp" inc-bza)"; sb="$(bead_sha "$tmp" inc-bzb)"; sc="$(bead_sha "$tmp" inc-bzc)"
+    : >"$tmp/gate.log"
+    plant_lock "$tmp" || { bad "case 16: could not plant the lock"; return 2; }
+    start_fake_landing "$tmp" inc-bza; pa=$LPID
+    wait_ticket "$q" inc-bza 30 || { bad "case 16: inc-bza took no ticket"; rm -rf "$lock"; return 2; }
+    start_fake_landing "$tmp" inc-bzb; pb=$LPID
+    wait_ticket "$q" inc-bzb 30 || { bad "case 16: inc-bzb took no ticket"; rm -rf "$lock"; return 2; }
+    start_fake_landing "$tmp" inc-bzc; pc=$LPID
+    wait_ticket "$q" inc-bzc 30 || { bad "case 16: inc-bzc took no ticket"; rm -rf "$lock"; return 2; }
+    rm -rf "$lock"
+    expect_exit "case 16" inc-bza "$pa" 0
+    expect_exit "case 16" inc-bzb "$pb" 1
+    expect_exit "case 16" inc-bzc "$pc" 0
+    is_ancestor "$tmp" "$sa" && is_ancestor "$tmp" "$sc" && ok "case 16: the beads that did not conflict are on master" \
+        || bad "case 16: inc-bza or inc-bzc is not on master"
+    is_ancestor "$tmp" "$sb" && bad "case 16: the conflicting bead reached master" || ok "case 16: the conflicting bead did not reach master"
+    grep -q "does not merge cleanly" "$tmp/inc-bzb.out" && ok "case 16: the dropped bead stopped with the merge message" \
+        || bad "case 16: inc-bzb did not say it does not merge cleanly"
+    [ "$(count_log "$tmp" '^full batch')" = 1 ] && grep -q '^full batch inc-bza.txt inc-bzc.txt$' "$tmp/gate.log" \
+        && ok "case 16: one batch gate ran, on the two beads that merged" \
+        || bad "case 16: the batch gate was not one run on inc-bza and inc-bzc"
+    dirty="$(git -C "$tmp/work/Incursion-inc-bzb" status --porcelain)"
+    [ -z "$dirty" ] && git -C "$tmp/work/Incursion" show-ref --verify --quiet refs/heads/inc-bzb \
+        && ok "case 16: the dropped bead's branch and worktree are intact and clean" \
+        || bad "case 16: the dropped bead's branch or worktree changed: '$dirty'"
+    [ -z "$(queue_left "$tmp")" ] && [ ! -d "$lock" ] && ok "case 16: no ticket and no lock left" \
+        || bad "case 16: left behind: tickets '$(queue_left "$tmp")'"
+    if [ "$FAIL" -ne 0 ]; then
+        echo "---- gate.log ----"; cat "$tmp/gate.log"
+        for p in inc-bza inc-bzb inc-bzc; do echo "---- $p output ----"; cat "$tmp/$p.out"; done
+    fi
+    rm -rf "$tmp"
+    return 0
+}
+
+case_prequeue_red_no_ticket() {
+    local tmp lock q pa pb sa sb
+    tmp="$(FAKE_GATE_ON=1 build_repo inc-bwa inc-bwb)" || { bad "case 17: could not build the repo"; return 2; }
+    lock="$tmp/work/Incursion/.git/finish-bead-locks/master.lock"
+    q="$tmp/work/Incursion/.git/finish-bead-locks/master.queue"
+    bead_add "$tmp" inc-bwb RED.txt red || { bad "case 17: could not extend the bead"; return 2; }
+    sa="$(bead_sha "$tmp" inc-bwa)"; sb="$(bead_sha "$tmp" inc-bwb)"
+    : >"$tmp/gate.log"
+    plant_lock "$tmp" || { bad "case 17: could not plant the lock"; return 2; }
+    start_fake_landing "$tmp" inc-bwa; pa=$LPID
+    wait_ticket "$q" inc-bwa 30 || { bad "case 17: inc-bwa took no ticket"; rm -rf "$lock"; return 2; }
+    start_fake_landing "$tmp" inc-bwb; pb=$LPID
+    expect_exit "case 17" inc-bwb "$pb" 1
+    grep -q "the gate is red on inc-bwb" "$tmp/inc-bwb.out" && ok "case 17: inc-bwb stopped on its own gate" \
+        || bad "case 17: inc-bwb did not report a red gate"
+    grep -q "landing queue" "$tmp/inc-bwb.out" && bad "case 17: inc-bwb took a place in the queue" \
+        || ok "case 17: inc-bwb never took a place in the queue"
+    [ "$(cat "$q"/*/bead 2>/dev/null | tr '\n' ' ')" = "inc-bwa " ] && ok "case 17: only inc-bwa holds a ticket" \
+        || bad "case 17: tickets held: '$(cat "$q"/*/bead 2>/dev/null | tr '\n' ' ')'"
+    rm -rf "$lock"
+    expect_exit "case 17" inc-bwa "$pa" 0
+    is_ancestor "$tmp" "$sa" && ok "case 17: the good bead is on master" || bad "case 17: inc-bwa is not on master"
+    is_ancestor "$tmp" "$sb" && bad "case 17: the red bead reached master" || ok "case 17: the red bead did not reach master"
+    if [ "$FAIL" -ne 0 ]; then
+        echo "---- gate.log ----"; cat "$tmp/gate.log"
+        for p in inc-bwa inc-bwb; do echo "---- $p output ----"; cat "$tmp/$p.out"; done
+    fi
+    rm -rf "$tmp"
+    return 0
+}
+
+case_leader_killed() {
+    local tmp lock q pa pb sa sb hold dl
+    tmp="$(FAKE_GATE_ON=1 build_repo inc-bka inc-bkb)" || { bad "case 18: could not build the repo"; return 2; }
+    lock="$tmp/work/Incursion/.git/finish-bead-locks/master.lock"
+    q="$tmp/work/Incursion/.git/finish-bead-locks/master.queue"
+    sa="$(bead_sha "$tmp" inc-bka)"; sb="$(bead_sha "$tmp" inc-bkb)"
+    hold="$tmp/hold"; : >"$hold"
+    : >"$tmp/gate.log"
+    plant_lock "$tmp" || { bad "case 18: could not plant the lock"; return 2; }
+    FAKE_GATE_HOLD="$hold" start_fake_landing "$tmp" inc-bka; pa=$LPID
+    wait_ticket "$q" inc-bka 30 || { bad "case 18: inc-bka took no ticket"; rm -rf "$lock"; return 2; }
+    FAKE_GATE_HOLD="$hold" start_fake_landing "$tmp" inc-bkb; pb=$LPID
+    wait_ticket "$q" inc-bkb 30 || { bad "case 18: inc-bkb took no ticket"; rm -rf "$lock"; return 2; }
+    rm -rf "$lock"
+    # The leader is inside its batch gate when the line below appears.
+    dl=$(( $(date +%s) + 30 ))
+    while ! grep -q '^full batch inc-bka.txt inc-bkb.txt$' "$tmp/gate.log" && [ "$(date +%s)" -lt "$dl" ]; do sleep 0.2; done
+    if ! grep -q '^full batch inc-bka.txt inc-bkb.txt$' "$tmp/gate.log"; then
+        bad "case 18: the leader never reached its batch gate (could not measure)"
+        rm -f "$hold"; return 2
+    fi
+    kill -KILL "$pa" 2>/dev/null; wait "$pa" 2>/dev/null
+    rm -f "$hold"
+    expect_exit "case 18" inc-bkb "$pb" 0
+    is_ancestor "$tmp" "$sb" && ok "case 18: the follower landed after its leader was killed" \
+        || bad "case 18: inc-bkb did not land after the leader was killed"
+    is_ancestor "$tmp" "$sa" && bad "case 18: the killed leader's bead reached master" \
+        || ok "case 18: the killed leader's bead did not reach master"
+    git -C "$tmp/work/Incursion" show-ref --verify --quiet refs/heads/inc-bka \
+        && ok "case 18: the killed leader's branch is intact" || bad "case 18: the killed leader's branch is gone"
+    grep -q "clearing a stale landing lock on master left by inc-bka" "$tmp/inc-bkb.out" \
+        && ok "case 18: the follower cleared the dead leader's lock" || bad "case 18: the follower did not clear the stale lock"
+    grep -q '^[a-z]* batch inc-bkb.txt$' "$tmp/gate.log" && ok "case 18: a new batch ran on the follower alone" \
+        || bad "case 18: no second batch ran on inc-bkb alone"
+    [ -z "$(queue_left "$tmp")" ] && [ ! -d "$lock" ] && ok "case 18: no ticket and no lock left" \
+        || bad "case 18: left behind: tickets '$(queue_left "$tmp")'"
+    # The killed leader left its batch tree mid-gate; the follower's batch reset it and ran there.
+    if [ "$FAIL" -ne 0 ]; then
+        echo "---- gate.log ----"; cat "$tmp/gate.log"
+        for p in inc-bka inc-bkb; do echo "---- $p output ----"; cat "$tmp/$p.out"; done
+    fi
+    rm -rf "$tmp"
+    return 0
+}
+
+# Case 19 (inc-knbz5): the batch tree is a persistent worktree named for the base, inside
+# an Incursion folder (tools/dispatch_gate.py scopes by that name), and a second batch
+# reuses it with every pass record an earlier batch left in it removed.
+case_batch_tree_persists() {
+    local tmp pa pb tree first second n wt
+    tmp="$(FAKE_GATE_ON=1 build_repo inc-bpa inc-bpb)" || { bad "case 19: could not build the repo"; return 2; }
+    tree="$tmp/work/Incursion-batch-master"
+    : >"$tmp/gate.log"
+    start_fake_landing "$tmp" inc-bpa; pa=$LPID
+    expect_exit "case 19" inc-bpa "$pa" 0
+    first="$(grep '^cwd ' "$tmp/gate.log.env" 2>/dev/null | head -1)"
+    [ "$(basename "${first#cwd }")" = "Incursion-batch-master" ] \
+        && ok "case 19: the batch gate ran in an Incursion-batch-<base> folder" \
+        || bad "case 19: the batch gate ran in '${first#cwd }'"
+    wt="$(git -C "$tmp/work/Incursion" worktree list --porcelain)"
+    [ -d "$tree" ] && grep -q 'Incursion-batch-master$' <<<"$wt" \
+        && ok "case 19: after a green batch the tree stays, a registered worktree" \
+        || bad "case 19: the batch tree is gone or not registered after a batch"
+    mkdir -p "$tree/logs" && printf 'STALE\n' >"$tree/logs/nightly-verify-base.txt" \
+        && printf 'STALE\n' >"$tree/logs/nightly-verify-fixture-pins.txt" \
+        || { bad "case 19: could not plant the stale record"; return 2; }
+    start_fake_landing "$tmp" inc-bpb; pb=$LPID
+    expect_exit "case 19" inc-bpb "$pb" 0
+    second="$(grep '^cwd ' "$tmp/gate.log.env" 2>/dev/null | tail -1)"
+    n="$(grep -c '^cwd ' "$tmp/gate.log.env" 2>/dev/null)"
+    [ "$n" = 2 ] && [ "$first" = "$second" ] && ok "case 19: the second batch ran in the same tree" \
+        || bad "case 19: $n batch gates, first '$first', second '$second'"
+    [ "$(grep '^base ' "$tmp/gate.log.env" | tail -1)" = "base none" ] \
+        && ok "case 19: the stale pass record was gone when the second batch gate started" \
+        || bad "case 19: the second batch gate saw '$(grep '^base ' "$tmp/gate.log.env" | tail -1)'"
+    wt="$(git -C "$tmp/work/Incursion" worktree list --porcelain)"
+    [ "$(grep -c 'Incursion-batch-' <<<"$wt")" = 1 ] \
+        && ok "case 19: one batch tree for the base, not one per batch" || bad "case 19: more than one batch tree"
+    if [ "$FAIL" -ne 0 ]; then echo "---- gate.log.env ----"; cat "$tmp/gate.log.env"; echo "---- output ----"; cat "$tmp/inc-bpb.out"; fi
+    rm -rf "$tmp"
+    return 0
+}
+
 # run_parallel <case>...: run each case in a subshell side by side, then print
 # their output in order. A case reports through FAIL:/PASS: lines and rc 2 (could
 # not measure); the subshell's own FAIL variable is lost, so read it from the text.
@@ -736,15 +1117,38 @@ if [ "$PROVE_RED" -eq 1 ]; then
         RED=1
     fi
     unset SLOW_WATCH_MUTATE
+    # inc-knbz5: batching off in the copied script. Cases 13 and 14 count the gates
+    # the batch tree runs, so each must fail when no batch tree exists.
+    MUTATE=2
+    out="$(run_parallel case_batch_one_gate case_batch_of_one_reuses 2>&1)"
+    for n in 13 14; do
+        if grep -q "^FAIL: case $n:" <<<"$out"; then
+            echo "RED (wanted): case $n failed with batching off"
+        else
+            echo "NOT RED: case $n passed or could not run with batching off"
+            printf '%s\n' "$out" | grep -E "^(PASS|FAIL): case $n" | head -8
+            RED=1
+        fi
+    done
+    # inc-knbz5: the batch tree back outside an Incursion folder. Case 19 must fail.
+    MUTATE=3
+    out="$(run_parallel case_batch_tree_persists 2>&1)"
+    if grep -q '^FAIL: case 19:' <<<"$out"; then
+        echo "RED (wanted): case 19 failed with the batch tree outside an Incursion folder"
+    else
+        echo "NOT RED: case 19 passed or could not run with the batch tree outside an Incursion folder"
+        printf '%s\n' "$out" | grep -E '^(PASS|FAIL): case 19' | head -8
+        RED=1
+    fi
     # Restored: the same cases must be green again without the mutations.
     MUTATE=0
-    out="$(run_parallel case_queue_order case_hung_guard 2>&1)"
+    out="$(run_parallel case_queue_order case_hung_guard case_batch_one_gate case_batch_of_one_reuses case_batch_tree_persists 2>&1)"
     if grep -q '^FAIL' <<<"$out"; then
-        echo "NOT GREEN: cases 7 and 10-12 failed with the mutations removed"
+        echo "NOT GREEN: cases 7, 10-12, 13, 14 and 19 failed with the mutations removed"
         printf '%s\n' "$out" | grep '^FAIL' | head -8
         RED=1
     else
-        echo "GREEN (wanted): cases 7 and 10-12 pass with the mutations removed"
+        echo "GREEN (wanted): cases 7, 10-12, 13, 14 and 19 pass with the mutations removed"
     fi
     exit "$RED"
 fi
@@ -754,7 +1158,10 @@ for c in case_serialisation case_stale case_per_branch case_interrupt case_live_
     "$c"; rc=$?
     [ "$rc" -eq 2 ] && MEASURED=1
 done
-run_parallel case_queue_order case_queue_killhead case_queue_killholder case_hung_guard
+run_parallel case_queue_order case_queue_killhead case_queue_killholder case_hung_guard \
+    case_batch_one_gate case_batch_of_one_reuses case_batch_red_fallback \
+    case_batch_conflict_drops case_prequeue_red_no_ticket case_leader_killed \
+    case_batch_tree_persists
 [ "$PAR_RC" -eq 2 ] && MEASURED=1
 
 if [ "$FAIL" -ne 0 ]; then
