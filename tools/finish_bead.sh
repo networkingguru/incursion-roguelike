@@ -13,6 +13,12 @@
 # branch INCURSION_BASE_BRANCH names) never block each other. The poll interval
 # is INCURSION_FINISH_LOCK_POLL seconds (default 5). inc-1npn.
 #
+# LANDINGS BATCH (inc-knbz5). The checks that need no place in line (STEP 1 to 4c)
+# run first, beside other landings. A bead that passes takes a ticket; the head
+# waiter leads a batch of every ticketed bead, gates it once on the base's batch
+# tree (a persistent worktree beside the bead worktrees) and moves the base to the batch tip. A red batch lands each bead alone, in ticket order.
+# INCURSION_FINISH_BATCH=0 runs the one-bead-at-a-time path instead.
+#
 # WHY IT IS ONE SCRIPT AND NOT A CHECKLIST. tools/worktree.sh isolates a bead so
 # two sessions cannot tread on each other. Isolation alone was NOT acceptable to
 # Brian on 2026-09-11: "I end up with 50 branches and can't remember what goes
@@ -432,6 +438,7 @@ else
     [ -z "$RECORDED_BASE" ] || BASE_BRANCH="$RECORDED_BASE"
 fi
 
+
 # A landing holds a lock for its base branch, so two landings onto the SAME base
 # branch serialise -- each merges into a base the other is no longer changing --
 # while landings onto DIFFERENT bases (master vs an epic branch) never block each
@@ -451,6 +458,33 @@ TICKET=""
 LOCK_HELD=0
 LOCK_SIG=""
 
+
+# inc-knbz5: LANDINGS BATCH. Every step that needs no place in the queue (STEP 1
+# to 4c) runs first, beside other landings, with no lock. A bead that passes
+# takes a ticket. When the lock frees, the head waiter takes it and leads a
+# batch: every bead holding a live ticket then, in ticket order. The leader
+# merges the batch into the base's batch tree, runs the landing gate ONCE on it, and
+# moves the base to the batch tip. Each bead's own process sees its bead on the
+# base and runs STEP 6 and 7 itself. A red batch falls back to today's path:
+# each bead, in ticket order, takes the lock in turn, merges the base as it then
+# stands, runs the gate alone, and lands or stops alone. A bead whose merge
+# conflicts in the batch is dropped from it and stops as STEP 3 stops.
+# A bead's ticket dir holds the leader's word on it in `result`:
+# `landed <sha> <leader>`, `dropped <why>`, or `fallback`. A leader killed
+# mid-batch writes nothing more: the next head clears the stale lock and leads
+# a new batch. INCURSION_FINISH_BATCH=0 runs today's path alone: the gate under
+# the lock, one bead at a time (the queue checks in tools/check_finish_bead_lock.sh
+# drive it).
+BATCHING="${INCURSION_FINISH_BATCH:-1}"
+WORKTREE="$WORKTREE_PARENT/$WORKTREE_PREFIX$BEAD"
+GATE_PHASE=solo     # prequeue | batch | solo: what the gate under way is for
+SCRATCH=""
+BATCH_TREE=""
+MERGED=""
+ROLE=""
+WAITED=0
+SAID=""
+
 # Hung-landing guard (inc-7sx7t): a sidecar that alerts once, in this bead's
 # worktree, when the landing runs 2x past the gate's predicted time. It never
 # signals or waits on the landing and exits when this process is gone.
@@ -461,11 +495,40 @@ start_hung_watch() {
     WATCH_PID=$!
 }
 
+stop_hung_watch() {
+    [ -n "$WATCH_PID" ] && kill "$WATCH_PID" 2>/dev/null
+    WATCH_PID=""
+}
+
+drop_lock() { # give the lock back before this landing ends
+    stop_hung_watch
+    [ "$LOCK_HELD" -eq 1 ] || return 0
+    [ "$(cat "$LOCK_DIR/pid" 2>/dev/null)" = "$$" ] && rm -rf "$LOCK_DIR"
+    LOCK_HELD=0
+    return 0
+}
+
+drop_ticket() {
+    [ -n "$TICKET" ] && rm -rf "$QUEUE_DIR/$TICKET"
+    TICKET=""
+    return 0
+}
+
+# The batch tree is persistent (inc-knbz5): it keeps its build objects for the next
+# batch, and the next batch resets it. Nothing here removes it.
+remove_batch_tree() {
+    BATCH_TREE=""
+    return 0
+}
+
 release_lock() {
     [ -n "$WATCH_PID" ] && kill "$WATCH_PID" 2>/dev/null
     # This process's own ticket never outlives it (kill -9 aside: the dead-ticket
     # rule in acquire_lock removes that one).
     [ -n "$TICKET" ] && rm -rf "$QUEUE_DIR/$TICKET"
+    # The batch tree stays (inc-knbz5); a tree left mid-merge by a signal is reset by the next batch.
+    BATCH_TREE=""
+    [ -n "$SCRATCH" ] && git -C "$SHARED" worktree remove --force "$SCRATCH" >/dev/null 2>&1
     # Only the process that still owns the lock may remove it: a waiter that
     # judged this lock stale and recreated it must not have it deleted here.
     [ "$LOCK_HELD" -eq 1 ] || return 0
@@ -522,8 +585,10 @@ take_ticket() {
         fi
     done
     printf '%s\n' "$$" > "$QUEUE_DIR/$TICKET/pid"
+    [ "$RUN_GATE" -eq 1 ] || : > "$QUEUE_DIR/$TICKET/nogate"
     printf '%s\n' "$BEAD" > "$QUEUE_DIR/$TICKET/bead"
     ps -o lstart= -p "$$" > "$QUEUE_DIR/$TICKET/started"
+    : > "$QUEUE_DIR/$TICKET/ready"   # last: a leader reads only a ticket that has it
     trap 'exit 130' INT
     trap 'exit 143' TERM
     [ -n "$LOCK_SIG" ] && exit "$LOCK_SIG"
@@ -557,57 +622,147 @@ queue_scan() {
     return 0
 }
 
-acquire_lock() {
-    local waited=0 holder_pid holder_bead holder_started said=""
+# claim_lock <drop-ticket|keep-ticket> -> 0 the lock is ours, 1 it is not.
+# Defer INT/TERM across the critical section: a signal landing between mkdir
+# taking the dir and LOCK_HELD=1 used to exit with the dir left behind, since
+# release_lock only removes a dir it knows it owns. Record the signal instead,
+# finish claiming the lock, then act on it. inc-fdkz.
+claim_lock() {
+    trap 'LOCK_SIG=130' INT
+    trap 'LOCK_SIG=143' TERM
+    if mkdir "$LOCK_DIR" 2>/dev/null; then
+        LOCK_HELD=1
+        printf '%s\n' "$$" > "$LOCK_DIR/pid"
+        printf '%s\n' "$BEAD" > "$LOCK_DIR/bead"
+        ps -o lstart= -p "$$" > "$LOCK_DIR/started"
+        if [ "${1:-}" = drop-ticket ] && [ -n "$TICKET" ]; then
+            rm -rf "$QUEUE_DIR/$TICKET"
+            TICKET=""
+        fi
+        start_hung_watch
+        trap 'exit 130' INT
+        trap 'exit 143' TERM
+        [ -n "$LOCK_SIG" ] && exit "$LOCK_SIG"
+        return 0
+    fi
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    [ -n "$LOCK_SIG" ] && exit "$LOCK_SIG"
+    return 1
+}
+
+# wait_turn <drop-ticket|keep-ticket> -> 0 the lock was claimed, 1 not yet
+# (slept, or cleared a stale lock and wants another turn at once).
+wait_turn() {
+    local holder_pid holder_bead holder_started
+    queue_scan
+    holder_pid="$(cat "$LOCK_DIR/pid" 2>/dev/null)"
+    holder_bead="$(cat "$LOCK_DIR/bead" 2>/dev/null)"
+    holder_started="$(cat "$LOCK_DIR/started" 2>/dev/null)"
+    if [ "$QPOS" -eq 0 ]; then
+        if claim_lock "$1"; then
+            return 0
+        fi
+        if lock_holder_dead "$holder_pid" "$holder_started"; then
+            # Only the head ticket clears a stale lock, and one head exists at
+            # a time, so two waiters cannot clear the same lock. inc-7sx7t.
+            echo "finish_bead: clearing a stale landing lock on $BASE_BRANCH left by ${holder_bead:-?} (pid ${holder_pid:-?})"
+            rm -rf "$LOCK_DIR"
+            return 1
+        fi
+        QBEHIND="${holder_bead:-?} (pid ${holder_pid:-?})"
+        if [ "$WAITED" -eq 0 ]; then
+            echo "finish_bead: ${holder_bead:-?} is landing on $BASE_BRANCH (pid ${holder_pid:-?}); waiting for it to finish."
+        fi
+    fi
+    if [ "$SAID" != "$QPOS $QBEHIND" ]; then
+        echo "finish_bead: waiting on $BASE_BRANCH: position $((QPOS + 1)), behind ${QBEHIND}."
+        SAID="$QPOS $QBEHIND"
+    fi
+    WAITED=1
+    sleep "${INCURSION_FINISH_LOCK_POLL:-5}"
+    return 1
+}
+
+acquire_lock() { # today's path: one bead, the whole landing under the lock
     mkdir -p "$LOCK_PARENT" || cannot "could not create $LOCK_PARENT"
     take_ticket
+    WAITED=0
+    SAID=""
+    until wait_turn drop-ticket; do :; done
+    [ "$WAITED" -eq 0 ] || echo "finish_bead: lock on $BASE_BRANCH acquired."
+    return 0
+}
+
+ticket_result_set() { # ticket_result_set <ticket dir> <text>; a gone ticket is no error
+    [ -d "$1" ] || return 0
+    printf '%s\n' "$2" > "$1/result.tmp.$$" 2>/dev/null && mv -f "$1/result.tmp.$$" "$1/result" 2>/dev/null
+    rm -f "$1/result.tmp.$$"
+    return 0
+}
+
+# batch_peek: 0 when $BEAD is on the base (LANDED_SHA, LANDED_BY set), 1 when it
+# is not yet. A bead the leader dropped stops here, as STEP 3 stops on a conflict.
+LANDED_SHA=""
+LANDED_BY=""
+batch_peek() {
+    local line kind a b c
+    line="$(cat "$QUEUE_DIR/$TICKET/result" 2>/dev/null)"
+    if git -C "$SHARED" merge-base --is-ancestor "$BEAD" "$BASE_BRANCH" 2>/dev/null; then
+        read -r a b c <<<"$line"
+        LANDED_SHA=""; LANDED_BY=""
+        if [ "$a" = landed ]; then LANDED_SHA="$b"; LANDED_BY="$c"; fi
+        return 0
+    fi
+    read -r kind _ <<<"$line"
+    if [ "$kind" = dropped ]; then
+        drop_ticket
+        die "STOPPED: $BASE_BRANCH does not merge cleanly with $BEAD: it conflicts with a bead that
+landed in front of it. Nothing has reached $BASE_BRANCH for $BEAD, and its branch and
+worktree are intact. Bring $BASE_BRANCH in and resolve it in $WORKTREE, then run this again:
+  git -C \"$WORKTREE\" merge $BASE_BRANCH"
+    fi
+    return 1
+}
+
+enter_queue() {
+    echo "finish_bead: $BEAD passed its checks; taking a place in the landing queue on $BASE_BRANCH."
+    mkdir -p "$LOCK_PARENT" || cannot "could not create $LOCK_PARENT"
+    take_ticket
+}
+
+# batch_wait: wait in the queue. Sets ROLE: landed (a leader put $BEAD on the base),
+# lead (the lock is ours with a batch to lead), or fallback (a red batch sent
+# $BEAD to land alone, and the lock is ours).
+batch_wait() {
+    local line kind
+    WAITED=0
+    SAID=""
+    ROLE=""
     while true; do
-        queue_scan
-        holder_pid="$(cat "$LOCK_DIR/pid" 2>/dev/null)"
-        holder_bead="$(cat "$LOCK_DIR/bead" 2>/dev/null)"
-        holder_started="$(cat "$LOCK_DIR/started" 2>/dev/null)"
-        if [ "$QPOS" -eq 0 ]; then
-            # Defer INT/TERM across the critical section: a signal landing between
-            # mkdir taking the dir and LOCK_HELD=1 used to exit with the dir left
-            # behind, since release_lock only removes a dir it knows it owns. Record
-            # the signal instead, finish claiming the lock, then act on it. inc-fdkz.
-            trap 'LOCK_SIG=130' INT
-            trap 'LOCK_SIG=143' TERM
-            if mkdir "$LOCK_DIR" 2>/dev/null; then
-                LOCK_HELD=1
-                printf '%s\n' "$$" > "$LOCK_DIR/pid"
-                printf '%s\n' "$BEAD" > "$LOCK_DIR/bead"
-                ps -o lstart= -p "$$" > "$LOCK_DIR/started"
-                rm -rf "$QUEUE_DIR/$TICKET"
-                TICKET=""
-                start_hung_watch
-                trap 'exit 130' INT
-                trap 'exit 143' TERM
-                [ -n "$LOCK_SIG" ] && exit "$LOCK_SIG"
-                [ "$waited" -eq 0 ] || echo "finish_bead: lock on $BASE_BRANCH acquired."
+        if batch_peek; then
+            drop_ticket
+            ROLE=landed
+            return 0
+        fi
+        if wait_turn keep-ticket; then
+            # The lock is ours now, so no leader is still writing to this ticket.
+            if batch_peek; then
+                drop_lock
+                drop_ticket
+                ROLE=landed
                 return 0
             fi
-            trap 'exit 130' INT
-            trap 'exit 143' TERM
-            [ -n "$LOCK_SIG" ] && exit "$LOCK_SIG"
-            if lock_holder_dead "$holder_pid" "$holder_started"; then
-                # Only the head ticket clears a stale lock, and one head exists at
-                # a time, so two waiters cannot clear the same lock. inc-7sx7t.
-                echo "finish_bead: clearing a stale landing lock on $BASE_BRANCH left by ${holder_bead:-?} (pid ${holder_pid:-?})"
-                rm -rf "$LOCK_DIR"
-                continue
+            line="$(cat "$QUEUE_DIR/$TICKET/result" 2>/dev/null)"
+            read -r kind _ <<<"$line"
+            if [ "$kind" = fallback ]; then
+                drop_ticket
+                ROLE=fallback
+            else
+                ROLE=lead
             fi
-            QBEHIND="${holder_bead:-?} (pid ${holder_pid:-?})"
-            if [ "$waited" -eq 0 ]; then
-                echo "finish_bead: ${holder_bead:-?} is landing on $BASE_BRANCH (pid ${holder_pid:-?}); waiting for it to finish."
-            fi
+            return 0
         fi
-        if [ "$said" != "$QPOS $QBEHIND" ]; then
-            echo "finish_bead: waiting on $BASE_BRANCH: position $((QPOS + 1)), behind ${QBEHIND}."
-            said="$QPOS $QBEHIND"
-        fi
-        waited=1
-        sleep "${INCURSION_FINISH_LOCK_POLL:-5}"
     done
 }
 
@@ -615,11 +770,11 @@ trap release_lock EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-acquire_lock
 
-# One check, here, before any work: a machine under memory pressure makes a correct gate
+# One check, before any work: a machine under memory pressure makes a correct gate
 # look red (inc-g9wz, inc-xn7g, inc-fdkz). Refuse rather than wait; the EXIT
 # trap above releases the lock. inc-rwha.
+step_guard() {
 if [ "${INCURSION_LOAD_GUARD_OFF:-}" = "1" ]; then
     echo "finish_bead: load guard bypassed by INCURSION_LOAD_GUARD_OFF=1"
     _row="$(date -u +%Y-%m-%dT%H:%M:%SZ) bypass INCURSION_LOAD_GUARD_OFF=1 caller=finish_bead.sh cwd=$(pwd)"
@@ -637,6 +792,9 @@ Nothing reached $BASE_BRANCH. Retry when memory pressure drops."
 Nothing reached $BASE_BRANCH."
     fi
 fi
+}
+
+step_branch_checks() {
 
 git -C "$SHARED" show-ref --verify --quiet "refs/heads/$BEAD" \
     || die "REFUSED: there is no branch $BEAD.
@@ -646,7 +804,9 @@ WORKTREE="$WORKTREE_PARENT/$WORKTREE_PREFIX$BEAD"
 [ -d "$WORKTREE" ] || die "REFUSED: branch $BEAD has no worktree at $WORKTREE.
 Restore it before landing, so the gate runs against the tree the work was done in:
   git worktree add \"$WORKTREE\" $BEAD"
+}
 
+step_1_2_2b() {
 # STEP 1. The branch must carry every intended change. A file left uncommitted
 # in the worktree is destroyed with the worktree, so this refuses rather than
 # silently discarding somebody's afternoon.
@@ -681,6 +841,7 @@ new commit), then run this again."
 elif [ "$_inc_evidence" -ne 0 ]; then
     cannot "tools/check_bead_evidence.py could not measure $BEAD (exit $_inc_evidence)"
 fi
+}
 
 # inc-mhn1w: the ledger and landed-file merge drivers are repository config,
 # not tracked. tools/worktree.sh sets them. Without them a ledger conflict stops
@@ -703,6 +864,34 @@ _inc_record_worktree_ledger() {
     INCURSION_ORDER_BIN="$bin" python3 "$chk" --record
 }
 
+choose_gate() { # choose_gate <base-ref> <head-ref>: sets CHOSEN_GATE, prints the verdict
+    CHOSEN_GATE="$GATE_CMD"
+    [ "$GATE_OVERRIDDEN" -eq 0 ] || return 0
+    DOCS_VERDICT="$("$ROOT/tools/docs_only_change.sh" "$1" "$2" 2>&1)"
+    case $? in
+        0) echo "=== $DOCS_VERDICT ==="
+           echo "=== gate scaled down: builds and the live tier cannot be reached by *.md ==="
+           CHOSEN_GATE="tools/nightly_verify.sh --docs-only" ;;
+        1) CHOSEN_GATE="tools/nightly_verify.sh --landing --reuse-pass" ;;
+        *) echo "=== docs-only classifier could not measure; running the landing gate ==="
+           echo "$DOCS_VERDICT" ;;
+    esac
+}
+
+# run_gate <dir> <phase> <beads>: run $CHOSEN_GATE in <dir>. A gate the caller
+# named (INCURSION_FINISH_GATE) also sees which phase and beads it serves; the
+# default gate does not, because its pass record keys on the INCURSION_ variables.
+run_gate() {
+    echo "=== gate: $CHOSEN_GATE ==="
+    # INCURSION_LANDING_VIA_SHARED is the marker nightly_verify.sh demands next to
+    # a diff ref: a copy that predates the hand-over cannot set it. inc-x604.
+    ( cd "$1" && export INCURSION_LANDING_DIFF_REF="$BASE_BRANCH" \
+            INCURSION_LANDING_VIA_SHARED=1 INCURSION_RECORD_LEDGER=1 \
+        && { [ "$GATE_OVERRIDDEN" -eq 0 ] || export INCURSION_FINISH_PHASE="$2" INCURSION_FINISH_BEADS="$3"; } \
+        && eval "$CHOSEN_GATE" )
+}
+
+step_3_to_4c() {
 # STEP 3. Bring master in FIRST, so the gate measures what master will actually
 # have. A conflict stops here, with the branch and the worktree untouched apart
 # from the merge git leaves in progress, which the message explains how to undo.
@@ -793,29 +982,22 @@ fi
 # landing pass leaves, re-runs the cheap tier when one matches, and runs the
 # landing gate when none does. It does not widen the docs-only allowlist, and a
 # verdict of 2 does not reach it.
-if [ "$RUN_GATE" -eq 1 ] && [ "$GATE_OVERRIDDEN" -eq 0 ]; then
-    DOCS_VERDICT="$("$ROOT/tools/docs_only_change.sh" "$BASE_BRANCH" "$BEAD" 2>&1)"
-    case $? in
-        0) echo "=== $DOCS_VERDICT ==="
-           echo "=== gate scaled down: builds and the live tier cannot be reached by *.md ==="
-           GATE_CMD="tools/nightly_verify.sh --docs-only" ;;
-        1) GATE_CMD="tools/nightly_verify.sh --landing --reuse-pass" ;;
-        *) echo "=== docs-only classifier could not measure; running the landing gate ==="
-           echo "$DOCS_VERDICT" ;;
-    esac
-fi
-
-if [ "$RUN_GATE" -eq 1 ]; then
-    echo "=== gate: $GATE_CMD ==="
-    # INCURSION_LANDING_VIA_SHARED is the marker nightly_verify.sh demands next to
-    # a diff ref: a copy that predates the hand-over cannot set it. inc-x604.
-    if ! ( cd "$WORKTREE" && export INCURSION_LANDING_DIFF_REF="$BASE_BRANCH" \
-            INCURSION_LANDING_VIA_SHARED=1 INCURSION_RECORD_LEDGER=1 && eval "$GATE_CMD" ); then
+#
+# inc-knbz5: the gate runs here, before the queue, for the default gate; the
+# batch gate then reuses this pass when the batch is this bead alone. A gate the
+# caller named runs once, on the batch tree, so it is not paid for twice.
+if [ "$RUN_GATE" -eq 1 ] && [ "$GATE_PHASE" = prequeue ] && [ "$GATE_OVERRIDDEN" -eq 1 ]; then
+    echo "=== gate: $GATE_CMD runs once, on the batch tree in the queue ==="
+elif [ "$RUN_GATE" -eq 1 ]; then
+    choose_gate "$BASE_BRANCH" "$BEAD"
+    [ "$GATE_PHASE" = prequeue ] && start_hung_watch
+    if ! run_gate "$WORKTREE" "$GATE_PHASE" "$BEAD"; then
         die "STOPPED: the gate is red on $BEAD after merging $BASE_BRANCH.
 Nothing has reached $BASE_BRANCH. Fix it in $WORKTREE and run this again.
 If the gate cannot measure here rather than failing, re-run with --no-gate and
 say so in your report."
     fi
+    [ "$GATE_PHASE" = prequeue ] && stop_hung_watch
 else
     echo "=== gate SKIPPED (--no-gate) ==="
 fi
@@ -865,6 +1047,11 @@ Nothing has reached $BASE_BRANCH. Fix the commit failure and run this again."
     echo "=== committed the recorded ledger on $BEAD ==="
 fi
 
+step_4b "$WORKTREE" "$BEAD"
+step_4c "$WORKTREE" "$BEAD"
+}
+
+
 # STEP 4b (inc-fo8o). The gate builds the merged result and, on a green plain
 # check, records any legal append into the worktree's ledger -- so the module
 # has been built by the time we get here. The order guard in the worktree only
@@ -881,19 +1068,23 @@ fi
 # own out-of-date copy and read as "moved a slot". --module-root points the
 # shared checker at the worktree's built module; --bead names the approval to
 # look for, since the shared checkout is on $BASE_BRANCH, not the bead.
+# inc-knbz5: <dir> is the bead's worktree, or the batch tree.
+step_4b() { # step_4b <dir> <bead>
+    local dir="$1" bead="$2"
+
 BASE_LEDGER_TMP="$(mktemp "${TMPDIR:-/tmp}/finish-bead-order-ledger.XXXXXX")" \
     || cannot "could not create a scratch file for master's ledger"
 if ! git -C "$SHARED" cat-file -e "master:tools/resource_order.ledger" 2>/dev/null; then
     echo "=== master has no tools/resource_order.ledger; skipping the order guard against it ==="
-elif [ ! -x "$WORKTREE/incursion-headless" ] || [ ! -f "$WORKTREE/mod/Incursion.Mod" ]; then
+elif [ ! -x "$dir/incursion-headless" ] || [ ! -f "$dir/mod/Incursion.Mod" ]; then
     # --no-gate (or a gate that reused a pass) can leave the tree unbuilt.
-    echo "=== $WORKTREE has no built module; skipping the order guard against master's ledger ==="
+    echo "=== $dir has no built module; skipping the order guard against master's ledger ==="
 else
     git -C "$SHARED" show "master:tools/resource_order.ledger" > "$BASE_LEDGER_TMP" \
         || { rm -f "$BASE_LEDGER_TMP"; cannot "could not read master's tools/resource_order.ledger"; }
-    INCURSION_ORDER_BIN="$WORKTREE/incursion-headless" \
-        "$SHARED/tools/order_guard.sh" --module-root "$WORKTREE" \
-        --ledger "$BASE_LEDGER_TMP" --bead "$BEAD"
+    INCURSION_ORDER_BIN="$dir/incursion-headless" \
+        "$SHARED/tools/order_guard.sh" --module-root "$dir" \
+        --ledger "$BASE_LEDGER_TMP" --bead "$bead"
     guard_rc=$?
     case "$guard_rc" in
         0)
@@ -903,55 +1094,64 @@ else
             die "STOPPED: this bead moved a slot that master had recorded in
 tools/resource_order.ledger. A save written before the move will not load on
 master. The gate ran against the bead's own ledger, which hides the move.
-Nothing has reached $BASE_BRANCH. Fix the order in $WORKTREE (an append at the
+Nothing has reached $BASE_BRANCH. Fix the order in $dir (an append at the
 END only) and run this again."
             ;;
         *)
             rm -f "$BASE_LEDGER_TMP"
             cannot "the base-ledger order check could not measure (guard exit $guard_rc).
-The guard and checker run from $SHARED against the module in $WORKTREE; the
+The guard and checker run from $SHARED against the module in $dir; the
 output above says which step could not run (an unbuilt binary, a bad module root,
 or a bad bead id). This is not a slot move. Re-run once the cause is fixed."
             ;;
     esac
 fi
 rm -f "$BASE_LEDGER_TMP"
+}
+
+
+# STEP 4c (inc-mhn1w, no-shared-tail 4.2). A new resource or module-level
+# variable must sit in lib/landed-<bead>.irh. Measure the <dir>'s module,
+# lib/ and branch, with the shared copy of the tool when it exists.
+step_4c() { # step_4c <dir> <bead>
+    local dir="$1" bead="$2"
 
 # STEP 4c (inc-mhn1w, no-shared-tail 4.2). A new resource or module-level
 # variable must sit in lib/landed-<bead>.irh. Measure the WORKTREE's module,
 # lib/ and branch, with the shared copy of the tool when it exists.
-if [ ! -x "$WORKTREE/incursion-headless" ] || [ ! -f "$WORKTREE/mod/Incursion.Mod" ]; then
-    echo "=== $WORKTREE has no built module; skipping the landed-file check ==="
+if [ ! -x "$dir/incursion-headless" ] || [ ! -f "$dir/mod/Incursion.Mod" ]; then
+    echo "=== $dir has no built module; skipping the landed-file check ==="
 else
     _inc_clf="$SHARED/tools/check_landed_files.py"
-    [ -f "$_inc_clf" ] || _inc_clf="$WORKTREE/tools/check_landed_files.py"
+    [ -f "$_inc_clf" ] || _inc_clf="$dir/tools/check_landed_files.py"
     if [ ! -f "$_inc_clf" ]; then
         echo "=== no check_landed_files.py anywhere; skipping the landed-file check ==="
     else
-        INCURSION_ORDER_BIN="$WORKTREE/incursion-headless" \
-            python3 "$_inc_clf" --root "$WORKTREE" --bead "$BEAD"
+        INCURSION_ORDER_BIN="$dir/incursion-headless" \
+            python3 "$_inc_clf" --root "$dir" --bead "$bead"
         _inc_clf_rc=$?
         if [ "$_inc_clf_rc" -eq 1 ]; then
-            die "STOPPED: $BEAD adds a resource or module-level variable outside
-lib/landed-$BEAD.irh. Nothing has reached $BASE_BRANCH. Move it there in $WORKTREE and run this again."
+            die "STOPPED: $bead adds a resource or module-level variable outside
+lib/landed-$bead.irh. Nothing has reached $BASE_BRANCH. Move it there in $dir and run this again."
         elif [ "$_inc_clf_rc" -ne 0 ]; then
-            cannot "tools/check_landed_files.py could not measure $BEAD (exit $_inc_clf_rc)"
+            cannot "tools/check_landed_files.py could not measure $bead (exit $_inc_clf_rc)"
         fi
     fi
 fi
+}
 
-# STEP 5. Merge to master. In scratch space unless master is already checked
+
+# STEP 5. Merge to the base. In scratch space unless the base is already checked
 # out somewhere, in which case git would refuse a second checkout of it anyway.
-MASTER_WT="$(git -C "$SHARED" worktree list --porcelain \
-    | awk '/^worktree /{p=$2} /^branch refs\/heads\/'"$BASE_BRANCH"'$/{print p}')"
-
+#
 # A dirty tracked path at the shared master checkout is now allowed through
 # ONLY when BOTH hold: it is a *.md path (tools/docs_only_change.sh's own
-# is_doc_path, reused via --is-doc, so the rule lives in one place), and $BEAD
-# does not also change that path. Anything else refuses as before. A *.md path
-# $BEAD ALSO changes refuses before the merge is attempted. Fails closed: if
-# $BEAD's changed-path list cannot be computed, the whole dirty tree refuses.
-# inc-oe6h.
+# is_doc_path, reused via --is-doc, so the rule lives in one place), and the
+# bead does not also change that path. Anything else refuses as before. A *.md
+# path the bead ALSO changes refuses before the merge is attempted. Fails
+# closed: if a bead's changed-path list cannot be computed, the whole dirty tree
+# refuses. inc-oe6h.
+
 path_in_list() { # path_in_list <needle> <haystack...>
     local needle="$1"; shift; local x
     for x in "$@"; do [ "$x" = "$needle" ] && return 0; done
@@ -960,134 +1160,373 @@ path_in_list() { # path_in_list <needle> <haystack...>
 
 ALLOWED_DOC_PATHS=()
 ALLOWED_DOC_SUMS=()
+MERGE_IN=""
 
-SCRATCH=""
-if [ -n "$MASTER_WT" ]; then
-    MERGE_IN="$MASTER_WT"
-    # Narrowed 2026-09-19 (inc-wkyf) to ignore untracked files: they cannot
-    # leak into a build the way an uncommitted TRACKED edit can (the
-    # package_linux.sh hazard in the header above). A path git itself needs
-    # to write is still refused -- by git's own merge collision guard, not
-    # by this check.
-    #
-    # -z: NUL-separated porcelain, so a renamed or space-containing path
-    # parses correctly. A rename/copy entry (XY holds R or C) carries a
-    # second NUL-terminated ORIG_PATH field right after PATH. BOTH go into
-    # DIRTY_PATHS: `git mv src/Foo.cpp notes.md` is a doc-looking PATH hiding
-    # a non-doc ORIG_PATH's removal, so the old name must pass the *.md test
-    # too, or the whole rename is refused like any other non-doc change. inc-oe6h.
-    DIRTY_FILE="$(mktemp "${TMPDIR:-/tmp}/finish-bead-dirty.XXXXXX")" \
-        || cannot "could not create a scratch file for $MERGE_IN's status"
-    git -C "$MERGE_IN" status --porcelain -z --untracked-files=no \
-        > "$DIRTY_FILE" 2>/dev/null \
-        || { rm -f "$DIRTY_FILE"; cannot "could not read git status at $MERGE_IN"; }
-    DIRTY_PATHS=()
-    while IFS= read -r -d '' rec; do
-        xy="${rec:0:2}"
-        DIRTY_PATHS+=("${rec:3}")
-        case "$xy" in
-            *R*|*C*) read -r -d '' orig || true; DIRTY_PATHS+=("$orig") ;;
-        esac
-    done < "$DIRTY_FILE"
-    rm -f "$DIRTY_FILE"
+pm_fail()   { printf '%s\n' "$1" >&2; return 1; }
+pm_cannot() { printf 'INCONCLUSIVE: %s\n' "$1" >&2; return 2; }
 
-    if [ "${#DIRTY_PATHS[@]}" -gt 0 ]; then
-        MERGE_DIRTY="$(git -C "$MERGE_IN" status --porcelain --untracked-files=no)"
+# prepare_merge_in <bead>...: choose where the merge lands (MERGE_IN, and
+# SCRATCH when the base is checked out nowhere) and refuse a tree the merge must
+# not touch. Returns 0, 1 (refused, message printed) or 2 (could not measure).
+# More than one bead: the batch's changed paths are the union.
+prepare_merge_in() {
+    local b p i rec xy orig
+    ALLOWED_DOC_PATHS=()
+    ALLOWED_DOC_SUMS=()
+    SCRATCH=""
+    MASTER_WT="$(git -C "$SHARED" worktree list --porcelain \
+        | awk '/^worktree /{p=$2} /^branch refs\/heads\/'"$BASE_BRANCH"'$/{print p}')"
+    if [ -n "$MASTER_WT" ]; then
+        MERGE_IN="$MASTER_WT"
+        # Narrowed 2026-09-19 (inc-wkyf) to ignore untracked files: they cannot
+        # leak into a build the way an uncommitted TRACKED edit can (the
+        # package_linux.sh hazard in the header above). A path git itself needs
+        # to write is still refused -- by git's own merge collision guard, not
+        # by this check.
+        #
+        # -z: NUL-separated porcelain, so a renamed or space-containing path
+        # parses correctly. A rename/copy entry (XY holds R or C) carries a
+        # second NUL-terminated ORIG_PATH field right after PATH. BOTH go into
+        # DIRTY_PATHS: `git mv src/Foo.cpp notes.md` is a doc-looking PATH hiding
+        # a non-doc ORIG_PATH's removal, so the old name must pass the *.md test
+        # too, or the whole rename is refused like any other non-doc change. inc-oe6h.
+        DIRTY_FILE="$(mktemp "${TMPDIR:-/tmp}/finish-bead-dirty.XXXXXX")" \
+            || { pm_cannot "could not create a scratch file for $MERGE_IN's status"; return 2; }
+        git -C "$MERGE_IN" status --porcelain -z --untracked-files=no \
+            > "$DIRTY_FILE" 2>/dev/null \
+            || { rm -f "$DIRTY_FILE"; pm_cannot "could not read git status at $MERGE_IN"; return 2; }
+        DIRTY_PATHS=()
+        while IFS= read -r -d '' rec; do
+            xy="${rec:0:2}"
+            DIRTY_PATHS+=("${rec:3}")
+            case "$xy" in
+                *R*|*C*) read -r -d '' orig || true; DIRTY_PATHS+=("$orig") ;;
+            esac
+        done < "$DIRTY_FILE"
+        rm -f "$DIRTY_FILE"
 
-        MERGE_BASE="$(git -C "$SHARED" merge-base "$BASE_BRANCH" "$BEAD" 2>/dev/null)"
-        [ -n "$MERGE_BASE" ] \
-            || cannot "could not compute the merge-base of $BASE_BRANCH and $BEAD"
+        if [ "${#DIRTY_PATHS[@]}" -gt 0 ]; then
+            MERGE_DIRTY="$(git -C "$MERGE_IN" status --porcelain --untracked-files=no)"
 
-        BEAD_FILE="$(mktemp "${TMPDIR:-/tmp}/finish-bead-paths.XXXXXX")" \
-            || cannot "could not create a scratch file for $BEAD's changed paths"
-        git -C "$SHARED" diff --name-only -z "$MERGE_BASE" "$BEAD" \
-            > "$BEAD_FILE" 2>/dev/null \
-            || { rm -f "$BEAD_FILE"; cannot "could not compute $BEAD's changed paths from $MERGE_BASE"; }
-        BEAD_PATHS=()
-        while IFS= read -r -d '' p; do BEAD_PATHS+=("$p"); done < "$BEAD_FILE"
-        rm -f "$BEAD_FILE"
+            BEAD_PATHS=()
+            for b in "$@"; do
+                MERGE_BASE="$(git -C "$SHARED" merge-base "$BASE_BRANCH" "$b" 2>/dev/null)"
+                [ -n "$MERGE_BASE" ] \
+                    || { pm_cannot "could not compute the merge-base of $BASE_BRANCH and $b"; return 2; }
+                BEAD_FILE="$(mktemp "${TMPDIR:-/tmp}/finish-bead-paths.XXXXXX")" \
+                    || { pm_cannot "could not create a scratch file for $b's changed paths"; return 2; }
+                git -C "$SHARED" diff --name-only -z "$MERGE_BASE" "$b" \
+                    > "$BEAD_FILE" 2>/dev/null \
+                    || { rm -f "$BEAD_FILE"; pm_cannot "could not compute $b's changed paths from $MERGE_BASE"; return 2; }
+                while IFS= read -r -d '' p; do BEAD_PATHS+=("$p"); done < "$BEAD_FILE"
+                rm -f "$BEAD_FILE"
+            done
 
-        BAD_PATHS=()
-        CONFLICT_DOC_PATHS=()
-        for p in "${DIRTY_PATHS[@]}"; do
-            if "$ROOT/tools/docs_only_change.sh" --is-doc "$p"; then
-                # bash 3.2 (macOS's /bin/bash) errors under set -u expanding an
-                # EMPTY array with "${arr[@]}"; only expand once known non-empty.
-                if [ "${#BEAD_PATHS[@]}" -gt 0 ] && path_in_list "$p" "${BEAD_PATHS[@]}"; then
-                    CONFLICT_DOC_PATHS+=("$p")
+            BAD_PATHS=()
+            CONFLICT_DOC_PATHS=()
+            for p in "${DIRTY_PATHS[@]}"; do
+                if "$ROOT/tools/docs_only_change.sh" --is-doc "$p"; then
+                    # bash 3.2 (macOS's /bin/bash) errors under set -u expanding an
+                    # EMPTY array with "${arr[@]}"; only expand once known non-empty.
+                    if [ "${#BEAD_PATHS[@]}" -gt 0 ] && path_in_list "$p" "${BEAD_PATHS[@]}"; then
+                        CONFLICT_DOC_PATHS+=("$p")
+                    else
+                        ALLOWED_DOC_PATHS+=("$p")
+                    fi
                 else
-                    ALLOWED_DOC_PATHS+=("$p")
+                    BAD_PATHS+=("$p")
                 fi
-            else
-                BAD_PATHS+=("$p")
-            fi
-        done
+            done
 
-        [ "${#BAD_PATHS[@]}" -eq 0 ] || die "REFUSED: $BASE_BRANCH is checked out at $MERGE_IN and that tree has
+            if [ "${#BAD_PATHS[@]}" -ne 0 ]; then
+                pm_fail "REFUSED: $BASE_BRANCH is checked out at $MERGE_IN and that tree has
 uncommitted tracked changes:
 
 $MERGE_DIRTY
 
 Merging there would build on somebody else's uncommitted work. Nothing has
 reached $BASE_BRANCH."
+                return 1
+            fi
 
-        [ "${#CONFLICT_DOC_PATHS[@]}" -eq 0 ] || die "REFUSED: $BASE_BRANCH is checked out at $MERGE_IN with uncommitted
-edits to *.md path(s) that $BEAD ALSO changes:
+            if [ "${#CONFLICT_DOC_PATHS[@]}" -ne 0 ]; then
+                pm_fail "REFUSED: $BASE_BRANCH is checked out at $MERGE_IN with uncommitted
+edits to *.md path(s) that $* ALSO changes:
 
 $(printf '  %s\n' "${CONFLICT_DOC_PATHS[@]}")
 Merging would overwrite or conflict with those edits. Commit or discard them
 in $MERGE_IN before landing. Nothing has reached $BASE_BRANCH."
+                return 1
+            fi
 
-        if [ "${#ALLOWED_DOC_PATHS[@]}" -gt 0 ]; then
-            echo "=== leaving uncommitted docs in place at $MERGE_IN, untouched by $BEAD: ${ALLOWED_DOC_PATHS[*]} ==="
-            for i in "${!ALLOWED_DOC_PATHS[@]}"; do
-                ALLOWED_DOC_SUMS[$i]="$(shasum -a 256 "$MERGE_IN/${ALLOWED_DOC_PATHS[$i]}" 2>/dev/null | awk '{print $1}')"
-            done
+            if [ "${#ALLOWED_DOC_PATHS[@]}" -gt 0 ]; then
+                echo "=== leaving uncommitted docs in place at $MERGE_IN, untouched by $*: ${ALLOWED_DOC_PATHS[*]} ==="
+                for i in "${!ALLOWED_DOC_PATHS[@]}"; do
+                    ALLOWED_DOC_SUMS[$i]="$(shasum -a 256 "$MERGE_IN/${ALLOWED_DOC_PATHS[$i]}" 2>/dev/null | awk '{print $1}')"
+                done
+            fi
         fi
+    else
+        SCRATCH="$(scratch_dir)"
+        git -C "$SHARED" worktree add "$SCRATCH" "$BASE_BRANCH" >/dev/null 2>&1 \
+            || { SCRATCH=""; pm_cannot "could not create a scratch worktree for $BASE_BRANCH at $(scratch_dir)"; return 2; }
+        MERGE_IN="$SCRATCH"
     fi
-else
-    SCRATCH="$(scratch_dir)"
-    git -C "$SHARED" worktree add "$SCRATCH" "$BASE_BRANCH" >/dev/null 2>&1 \
-        || cannot "could not create a scratch worktree for $BASE_BRANCH at $SCRATCH"
-    MERGE_IN="$SCRATCH"
-fi
+    return 0
+}
 
 cleanup_scratch() {
     [ -n "$SCRATCH" ] && git -C "$SHARED" worktree remove --force "$SCRATCH" >/dev/null 2>&1
+    SCRATCH=""
+    return 0
 }
 
-echo "=== merging $BEAD into $BASE_BRANCH (--no-ff) ==="
-if ! git -C "$MERGE_IN" merge --no-ff --no-edit \
-        -m "Merge $BEAD: $(git -C "$SHARED" log -1 --format=%s "$BEAD")" "$BEAD"; then
-    git -C "$MERGE_IN" merge --abort >/dev/null 2>&1
-    cleanup_scratch
-    die "STOPPED: $BEAD does not merge cleanly into $BASE_BRANCH.
-Nothing has reached $BASE_BRANCH and the branch and worktree are intact."
-fi
-
-MERGED="$(git -C "$SHARED" rev-parse --short "$BASE_BRANCH")"
-
 # Prove the uncommitted docs edits let through above are still exactly as they
-# were: same bytes, still uncommitted. $BEAD never touched these paths, so the
-# merge should not have been able to touch them either; this is the check that
-# says so rather than assuming it. inc-oe6h.
-for i in "${!ALLOWED_DOC_PATHS[@]}"; do
-    p="${ALLOWED_DOC_PATHS[$i]}"
-    newsum="$(shasum -a 256 "$MERGE_IN/$p" 2>/dev/null | awk '{print $1}')"
-    [ "$newsum" = "${ALLOWED_DOC_SUMS[$i]}" ] || die "STOPPED: $BEAD merged into $BASE_BRANCH at $MERGED, but the uncommitted
+# were: same bytes, still uncommitted. The beads never touched these paths, so
+# the merge should not have been able to touch them either; this is the check
+# that says so rather than assuming it. inc-oe6h. <what> names what merged.
+verify_docs_untouched() {
+    local what="$1" i p newsum STILL_DIRTY
+    for i in "${!ALLOWED_DOC_PATHS[@]}"; do
+        p="${ALLOWED_DOC_PATHS[$i]}"
+        newsum="$(shasum -a 256 "$MERGE_IN/$p" 2>/dev/null | awk '{print $1}')"
+        [ "$newsum" = "${ALLOWED_DOC_SUMS[$i]}" ] || die "STOPPED: $what merged into $BASE_BRANCH at $MERGED, but the uncommitted
 edit at $MERGE_IN/$p no longer matches what it was before the merge. This
 should not be possible; look at $MERGE_IN/$p by hand before trusting anything
 downstream of this run."
-done
-if [ "${#ALLOWED_DOC_PATHS[@]}" -gt 0 ]; then
-    STILL_DIRTY="$(git -C "$MERGE_IN" status --porcelain --untracked-files=no -- "${ALLOWED_DOC_PATHS[@]}")"
-    [ -n "$STILL_DIRTY" ] || die "STOPPED: $BEAD merged into $BASE_BRANCH at $MERGED, but the uncommitted docs
+    done
+    if [ "${#ALLOWED_DOC_PATHS[@]}" -gt 0 ]; then
+        STILL_DIRTY="$(git -C "$MERGE_IN" status --porcelain --untracked-files=no -- "${ALLOWED_DOC_PATHS[@]}")"
+        [ -n "$STILL_DIRTY" ] || die "STOPPED: $what merged into $BASE_BRANCH at $MERGED, but the uncommitted docs
 left in place at $MERGE_IN no longer show as uncommitted. This should not be
 possible; look at $MERGE_IN by hand before trusting anything downstream."
-fi
+    fi
+    return 0
+}
 
-cleanup_scratch
+step_5_merge() { # today's merge of one bead, alone, under the lock
+    prepare_merge_in "$BEAD" || exit $?
 
+    echo "=== merging $BEAD into $BASE_BRANCH (--no-ff) ==="
+    if ! git -C "$MERGE_IN" merge --no-ff --no-edit \
+            -m "Merge $BEAD: $(git -C "$SHARED" log -1 --format=%s "$BEAD")" "$BEAD"; then
+        git -C "$MERGE_IN" merge --abort >/dev/null 2>&1
+        cleanup_scratch
+        die "STOPPED: $BEAD does not merge cleanly into $BASE_BRANCH.
+Nothing has reached $BASE_BRANCH and the branch and worktree are intact."
+    fi
+
+    MERGED="$(git -C "$SHARED" rev-parse --short "$BASE_BRANCH")"
+    verify_docs_untouched "$BEAD"
+    cleanup_scratch
+}
+
+
+# seed_batch_logs <bead>: give the batch tree the pass record that <bead>'s own
+# gate left in its worktree, so a batch of that bead alone hits --reuse-pass. The
+# record keys on the files, the base and the toolchain, so a batch that differs
+# from those files misses it and runs the full gate.
+seed_batch_logs() {
+    local f src="$WORKTREE_PARENT/$WORKTREE_PREFIX$1/logs"
+    # A pass record an earlier batch left in the persistent tree is never reused.
+    for f in nightly-verify-base.txt nightly-verify-pass.txt nightly-verify-fixture-pins.txt; do
+        rm -f "$BATCH_TREE/logs/$f" 2>/dev/null
+    done
+    [ "$GATE_OVERRIDDEN" -eq 0 ] || return 0
+    [ -z "${NIGHTLY_VERIFY_STATE:-}" ] || return 0
+    mkdir -p "$BATCH_TREE/logs" 2>/dev/null || return 0
+    for f in nightly-verify-base.txt nightly-verify-pass.txt nightly-verify-fixture-pins.txt; do
+        if [ -f "$src/$f" ]; then cp -f "$src/$f" "$BATCH_TREE/logs/$f" 2>/dev/null; fi
+    done
+    return 0
+}
+
+# lead_batch: the lock is ours and this bead's ticket is kept. Reads the queue,
+# merges every ready bead into the base's batch tree, gates it once, moves the base.
+# Sets LEAD_OUTCOME: landed ($BEAD is on the base; the lock is given back),
+# fallback ($BEAD must land alone, still holding the lock) or dropped ($BEAD
+# conflicted; the lock is given back).
+LEAD_OUTCOME=""
+lead_batch() {
+    local t tdir tb ts tr i b subj mout tip n any_gate ok own_merged registered prepared
+    local beads=() tdirs=() gates=() mbeads=() mtdirs=()
+    LEAD_OUTCOME=fallback
+
+    # Who is in this batch: every bead holding a live ticket now, in ticket order.
+    # A ticket not yet fully written ends the list, so no later ticket jumps it.
+    # A bead a leader already settled stays out; a bead sent to land alone ends it.
+    for t in $(queue_list); do
+        tdir="$QUEUE_DIR/$t"
+        tb="$(cat "$tdir/bead" 2>/dev/null)"
+        ts="$(cat "$tdir/started" 2>/dev/null)"
+        [ -n "$tb" ] && [ -e "$tdir/ready" ] || break
+        if [ "$t" != "$TICKET" ] && lock_holder_dead "$(cat "$tdir/pid" 2>/dev/null)" "$ts" "$tdir"; then
+            rm -rf "$tdir"
+            continue
+        fi
+        tr="$(cat "$tdir/result" 2>/dev/null)"
+        case "${tr%% *}" in
+            fallback) break ;;
+            landed|dropped) continue ;;
+        esac
+        beads+=("$tb")
+        tdirs+=("$tdir")
+        if [ "$t" = "$TICKET" ]; then gates+=("$RUN_GATE")
+        elif [ -e "$tdir/nogate" ]; then gates+=(0)
+        else gates+=(1); fi
+    done
+    if [ "${#beads[@]}" -eq 0 ]; then
+        beads=("$BEAD"); tdirs=("$QUEUE_DIR/none"); gates=("$RUN_GATE")
+    fi
+    drop_ticket
+    echo "=== batch on $BASE_BRANCH, in ticket order: ${beads[*]} ==="
+
+    # The batch tree is a persistent worktree beside the bead worktrees, one per base
+    # (the per-base lock allows one batch at a time). It must sit in an Incursion
+    # folder, because tools/dispatch_gate.py scopes its work by the folder name.
+    BATCH_TREE="$WORKTREE_PARENT/${WORKTREE_PREFIX}batch-${BASE_BRANCH//\//-}"
+    git -C "$SHARED" worktree prune >/dev/null 2>&1
+    registered="$(git -C "$SHARED" worktree list --porcelain 2>/dev/null)"
+    if [ -e "$BATCH_TREE" ] && ! grep -qxF "worktree $BATCH_TREE" <<<"$registered"; then
+        echo "=== $BATCH_TREE exists and is not a worktree of $SHARED; not touching it ==="
+        BATCH_TREE=""
+    elif [ -e "$BATCH_TREE" ]; then
+        git -C "$BATCH_TREE" merge --abort >/dev/null 2>&1
+        git -C "$BATCH_TREE" checkout -q --detach --force "$BASE_BRANCH" >/dev/null 2>&1 \
+            && git -C "$BATCH_TREE" reset -q --hard "$BASE_BRANCH" >/dev/null 2>&1 \
+            && git -C "$BATCH_TREE" clean -fdq >/dev/null 2>&1 || BATCH_TREE=""
+    else
+        git -C "$SHARED" worktree add --detach "$BATCH_TREE" "$BASE_BRANCH" >/dev/null 2>&1 || BATCH_TREE=""
+    fi
+    if [ -z "$BATCH_TREE" ]; then
+        echo "=== could not create the batch tree; each bead lands alone ==="
+        for i in "${!beads[@]}"; do
+            [ "${beads[$i]}" = "$BEAD" ] || ticket_result_set "${tdirs[$i]}" fallback
+        done
+        return 0
+    fi
+
+    # Merge each bead in ticket order, the same --no-ff merges one-at-a-time
+    # landings make. A conflict drops that bead alone.
+    own_merged=0
+    for i in "${!beads[@]}"; do
+        b="${beads[$i]}"
+        subj="$(git -C "$SHARED" log -1 --format=%s "$b")"
+        if mout="$(git -C "$BATCH_TREE" merge --no-ff --no-edit -m "Merge $b: $subj" "$b" 2>&1)"; then
+            mbeads+=("$b"); mtdirs+=("${tdirs[$i]}")
+            [ "$b" = "$BEAD" ] && own_merged=1
+            echo "=== batch: merged $b ==="
+        else
+            git -C "$BATCH_TREE" merge --abort >/dev/null 2>&1 || git -C "$BATCH_TREE" reset -q --hard HEAD >/dev/null 2>&1
+            echo "=== batch: $b does not merge cleanly; dropped from the batch ==="
+            printf '%s\n' "$mout" | tail -5
+            [ "$b" = "$BEAD" ] || ticket_result_set "${tdirs[$i]}" "dropped conflict"
+        fi
+    done
+
+    if [ "${#mbeads[@]}" -eq 0 ]; then
+        remove_batch_tree
+        drop_lock
+        LEAD_OUTCOME=dropped
+        return 0
+    fi
+
+    tip="$(git -C "$BATCH_TREE" rev-parse HEAD)"
+    ok=1
+    any_gate=0
+    for i in "${!beads[@]}"; do
+        for b in "${mbeads[@]}"; do
+            [ "$b" = "${beads[$i]}" ] && [ "${gates[$i]}" -eq 1 ] && any_gate=1
+        done
+    done
+    if [ "$any_gate" -eq 1 ]; then
+        GATE_PHASE=batch
+        choose_gate "$BASE_BRANCH" "$tip"
+        seed_batch_logs "${mbeads[0]}"
+        if ! run_gate "$BATCH_TREE" batch "${mbeads[*]}"; then
+            echo "=== the batch gate is red ==="
+            ok=0
+        fi
+    else
+        echo "=== gate SKIPPED (--no-gate on every bead in the batch) ==="
+    fi
+
+    if [ "$ok" -eq 1 ]; then
+        for b in "${mbeads[@]}"; do
+            if ! ( step_4b "$BATCH_TREE" "$b" && step_4c "$BATCH_TREE" "$b" ); then
+                echo "=== a check on the batch tree stopped $b ==="
+                ok=0
+                break
+            fi
+        done
+    fi
+
+    # A bead whose process is gone cannot clean up after itself: land it alone
+    # later, not inside this batch.
+    if [ "$ok" -eq 1 ]; then
+        for i in "${!mbeads[@]}"; do
+            [ "${mbeads[$i]}" = "$BEAD" ] && continue
+            tdir="${mtdirs[$i]}"
+            if [ ! -d "$tdir" ] || lock_holder_dead "$(cat "$tdir/pid" 2>/dev/null)" "$(cat "$tdir/started" 2>/dev/null)" "$tdir"; then
+                echo "=== ${mbeads[$i]} left the queue during the gate; the batch is not landed ==="
+                ok=0
+                break
+            fi
+        done
+    fi
+
+    if [ "$ok" -eq 1 ]; then
+        prepared=0
+        if prepare_merge_in "${mbeads[@]}"; then
+            prepared=1
+            # Results go first so a follower that sees its bead on the base always
+            # finds its result (inc-knbz5). The move is fast-forward only, so $tip is
+            # what the base becomes; a failed move turns each result into fallback below.
+            MERGED="$(git -C "$SHARED" rev-parse --short "$tip")"
+            for i in "${!mbeads[@]}"; do
+                [ "${mbeads[$i]}" = "$BEAD" ] || ticket_result_set "${mtdirs[$i]}" "landed $MERGED $BEAD"
+            done
+        fi
+        if [ "$prepared" -eq 1 ] && git -C "$MERGE_IN" merge --ff-only "$tip" >/dev/null 2>&1; then
+            MERGED="$(git -C "$SHARED" rev-parse --short "$BASE_BRANCH")"
+            verify_docs_untouched "the batch (${mbeads[*]})"
+            cleanup_scratch
+            remove_batch_tree
+            drop_lock
+            echo "=== landed ${#mbeads[@]} bead(s) after one gate: ${mbeads[*]} ==="
+            if [ "$own_merged" -eq 1 ]; then LEAD_OUTCOME=landed; else LEAD_OUTCOME=dropped; fi
+            return 0
+        fi
+        echo "=== could not move $BASE_BRANCH to the batch tip ==="
+        cleanup_scratch
+        ok=0
+    fi
+
+    # Red: every bead that was in the batch lands alone, in ticket order.
+    echo "=== the batch is not landed; each bead lands alone, in ticket order ==="
+    for i in "${!mbeads[@]}"; do
+        [ "${mbeads[$i]}" = "$BEAD" ] || ticket_result_set "${mtdirs[$i]}" fallback
+    done
+    remove_batch_tree
+    if [ "$own_merged" -eq 1 ]; then
+        LEAD_OUTCOME=fallback
+    else
+        drop_lock
+        LEAD_OUTCOME=dropped
+    fi
+    return 0
+}
+
+legacy_fallback() { # this bead lands alone, under the lock
+    GATE_PHASE=solo
+    echo "=== landing $BEAD alone ==="
+    step_guard
+    step_3_to_4c
+    step_5_merge
+    finish_landed
+}
+
+finish_landed() {
 # STEP 6. Prove the work is really on the base branch before destroying anything.
 #
 # `git branch -d` is NOT that proof, and an end-to-end run on 2026-09-11 showed
@@ -1167,3 +1606,50 @@ echo
 echo "Landed. $BEAD is on $BASE_BRANCH at $MERGED, and its branch and worktree are gone."
 echo "Close the bead when you are satisfied:  bd close $BEAD"
 exit 0
+}
+
+
+# inc-knbz5 main. --selftest returned above.
+if [ "$BATCHING" -eq 0 ]; then
+    # Today's path: the whole landing under the lock, one bead at a time.
+    acquire_lock
+    GATE_PHASE=solo
+    step_guard
+    step_branch_checks
+    step_1_2_2b
+    step_3_to_4c
+    step_5_merge
+    finish_landed
+fi
+
+GATE_PHASE=prequeue
+step_guard
+step_branch_checks
+step_1_2_2b
+step_3_to_4c
+enter_queue
+batch_wait
+case "$ROLE" in
+    landed)
+        if [ -n "$LANDED_SHA" ]; then
+            MERGED="$LANDED_SHA"
+            echo "=== $BEAD landed in a batch on $BASE_BRANCH, led by ${LANDED_BY:-another landing} ==="
+        else
+            MERGED="$(git -C "$SHARED" rev-parse --short "$BASE_BRANCH")"
+        fi
+        finish_landed ;;
+    fallback)
+        legacy_fallback ;;
+    lead)
+        lead_batch
+        case "$LEAD_OUTCOME" in
+            landed)   finish_landed ;;
+            fallback) legacy_fallback ;;
+            *)        die "STOPPED: $BASE_BRANCH does not merge cleanly with $BEAD: it conflicts with a bead that
+landed in front of it. Nothing has reached $BASE_BRANCH for $BEAD, and its branch and
+worktree are intact. Bring $BASE_BRANCH in and resolve it in $WORKTREE, then run this again:
+  git -C \"$WORKTREE\" merge $BASE_BRANCH" ;;
+        esac ;;
+esac
+exit 0
+
