@@ -2057,11 +2057,6 @@ void Fatal(const char*fmt,...) {
     exit(1);
 }
 
-/* inc-0hdyu: the effect reel's console view (INCURSION_REEL_DUMP) writes one screen dump per scene step. */
-void ReelScreenDump(const char *label) {
-    if (T1) ((posixTerm*)T1)->DumpScreen(label);
-}
-
 /* There is nobody to answer a prompt, so an error is logged and play goes on.
    This is the same policy the window build settled on, for the same reason:
    a single error used to freeze the game. */

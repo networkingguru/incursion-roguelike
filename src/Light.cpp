@@ -531,33 +531,6 @@ Dir ConeFacing(int32 sx, int32 sy) {
   return CENTER;
 }
 
-/* inc-0hdyu: INCURSION_CONE_FACING_PROBE self-test; prints the FAIL line and exits 1 on a failure. */
-static void ConeFacingProbe() {
-  static bool done = false;
-  if (done || !getenv("INCURSION_CONE_FACING_PROBE")) return;
-  done = true;
-  struct { int x, y; Dir d; } k[] = {
-    { 5, 1, EAST }, { 2, 1, SOUTHEAST }, { 1, 2, SOUTHEAST }, { 3, 0, EAST },
-    { -4, -1, WEST }, { 0, -7, NORTH }, { 1, 1, SOUTHEAST } };
-  for (size_t i = 0; i < sizeof k / sizeof k[0]; i++)
-    if (ConeFacing(k[i].x, k[i].y) != k[i].d) {
-      fprintf(stderr, "CONE_FACING_PROBE FAIL (%d,%d) -> %d, want %d\n", k[i].x, k[i].y,
-              (int)ConeFacing(k[i].x, k[i].y), (int)k[i].d);
-      fflush(stderr); _exit(1);
-    }
-  for (int y = -12; y <= 12; y++)
-    for (int x = -12; x <= 12; x++) {
-      if (!x && !y) continue;
-      int n = 0;
-      for (int d = 0; d <= LAST_DIR; d++) n += ConeHolds(x, y, DirX[d], DirY[d]);
-      if (n != 1) {
-        fprintf(stderr, "CONE_FACING_PROBE FAIL (%d,%d) in %d cones\n", x, y, n);
-        fflush(stderr); _exit(1);
-      }
-    }
-  fprintf(stderr, "CONE_FACING_PROBE PASS\n");
-}
-
 static void CastFootprint(Map *m, LightSource &s) {
   s.first = nFoot;
   const bool cone = (s.fdx || s.fdy);
@@ -1208,7 +1181,6 @@ static bool LitSetChanged(Map *m) {
 bool LightRebuild(Map *m, Player *p) {
   if (!m || !p) { lmMap = NULL; lmLegacy = true; nSrc = 0; nFoot = 0; PrevLitMap = NULL; return false; }
   EnsureCells(m);
-  ConeFacingProbe();
   lmLegacy = LightMode(p) == LIGHT_LEGACY;
   lmMap = m; nSrc = 0; nFoot = 0; anyFlicker = false; coneSig = 0;
   ScanCreatures(m);
