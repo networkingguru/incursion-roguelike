@@ -205,6 +205,9 @@ cache builds the fixture again. The entry is
 `logs/fixture-cache/<key>/<name>.sav` with `<name>.sheet.txt`. The first three
 lines of the sheet name the key. The three newest keys of each name stay.
 `tools/fixture_cache.sh --key <name>` prints a key and builds nothing.
+The eviction never deletes an entry that a pin record names: it reads every file
+in `logs/fixture-pins.d/` (`tools/nightly_verify.sh --record` links its record
+there) and `INCURSION_FIXTURE_PIN`. Pinned entries do not count toward the three.
 
 The header of `tools/fixture_cache.sh` states the rest: the lock, the build log
 `logs/fixture-builds.tsv`, `INCURSION_FIXTURE_CACHE` and `INCURSION_FIXTURE_PIN`.
