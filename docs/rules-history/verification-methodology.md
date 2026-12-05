@@ -190,3 +190,7 @@ On forged passes: "Explicit cheats are not in scope; if you do that, it will bec
 ## watch-every-visual-before-brian-reviews
 
 Ruled 2026-11-22 during the inc-jw0hw effect-reel triage. Clip after clip showed nothing because the reel's scene lacked what the effect acts on (Undeath to Death with no undead, Animate Objects with no items, Mud Spray judged from one frame, venoms with nothing to draw). Brian: "I need you to verify that the goddamn implementers are putting enough shit in the reel dso the effect cna be seen. YOU should be looking at each of these fuckign things befiore I am ever asked". Then: "Add it to the rules, but this is a geeneric rule that applies to any visual effect, including UIs and maps and whatnot".
+
+## prove-the-cause-before-the-fix
+
+Ruled 2026-12-04 on inc-3elc8 (check_stale_quotes.sh stopping landings with grep exit 2). The first proposal named Python bytecode writes under tools/__pycache__ as the cause and offered a fix. Brian: "You need to proive the cause before fixing. This is a requirement. Every bug". A scratch run then showed the bytecode mechanism (3 of 600 grep passes, control 0 of 600), but 10 rounds of the real check beside its real cheap-tier peers did not fail. A watcher over every worktree, keeping grep's error output, observed the true trigger: tools/check_mirrored_lane.sh writes two untracked temporary files into tools/ during its self-test. Another session had already landed a fix (scan git-tracked files only) before the cause was observed; it covered the cause by luck of scope, not by proof.
